@@ -317,9 +317,17 @@ dependencies first. On a Debian based system:
 
     sudo apt install -y meson pkg-config valac libglib2.0-dev libudev-dev libgudev-1.0-dev libpcap-dev python3-gi gobject-introspection libgirepository1.0-dev gir1.2-glib-2.0 gir1.2-gudev-1.0 gtk-doc-tools
 
+On an openSUSE system:
+
+    sudo zypper install -y meson pkg-config vala glib2-devel systemd-devel libgudev-1_0-devel libpcap-devel python3-gobject gobject-introspection gobject-introspection-devel typelib-1_0-GLib-2_0 typelib-1_0-GUdev-1_0 gtk-doc
+
 In order to run all integration tests, install the test dependencies:
 
     sudo apt install -y udev xserver-xorg-video-dummy xserver-xorg-input-evdev xserver-xorg-input-synaptics xinput usbutils gphoto2
+
+On an openSUSE system:
+
+    sudo zypper install -y udev xf86-video-dummy xf86-input-evdev xf86-input-synaptics xinput usbutils gphoto
 
 umockdev uses the [meson build system](https://mesonbuild.com/). Configure a
 build tree with desired options with
