@@ -16,8 +16,8 @@
 # You should have received a copy of the GNU Lesser General Public License
 # along with this program; If not, see <http://www.gnu.org/licenses/>.
 
-import subprocess
 import os
+import subprocess
 import sys
 import time
 
@@ -53,7 +53,7 @@ dbus.up()
 os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = dbus.get_bus_address()
 
 print('-- starting upower on test dbus under umockdev-wrapper')
-upowerd = subprocess.Popen([ upowerd_path, '-v'], stdout=subprocess.PIPE,
+upowerd = subprocess.Popen([upowerd_path, '-v'], stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT)
 
 # give it some time to settle

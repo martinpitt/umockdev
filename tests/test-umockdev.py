@@ -74,7 +74,7 @@ class Testbed(unittest.TestCase):
         syspath = self.testbed.add_device(
             'usb', 'extkeyboard1', None,
             ['idVendor', '0815', 'idProduct', 'AFFE'],
-            ['ID_INPUT', '1',  'ID_INPUT_KEYBOARD', '1'])
+            ['ID_INPUT', '1', 'ID_INPUT_KEYBOARD', '1'])
         self.assertEqual(syspath, '/sys/devices/extkeyboard1')
 
         client = GUdev.Client.new(None)
