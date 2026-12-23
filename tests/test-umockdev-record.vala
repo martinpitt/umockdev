@@ -1020,8 +1020,6 @@ main (string[] args)
 
     // determine path of helper programs
     tests_dir = Path.get_dirname (args[0]);
-    if (tests_dir.has_suffix (".libs")) // libtool hack
-        tests_dir = Path.get_dirname (tests_dir);
     readbyte_path = Path.build_filename (tests_dir, "readbyte");
 
     Test.add_func ("/umockdev-record/testbed-all-empty", t_testbed_all_empty);

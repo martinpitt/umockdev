@@ -91,7 +91,7 @@ meson setup /tmp/rel --buildtype release -Db_ndebug=true --prefix /usr -Dgtk_doc
 meson test -C /tmp/rel -v --num-processes=1
 EOG
 
-# copy release tarball to outside for the release that .travis.yml releases on
+# copy release tarball to outside for .github/workflows/release.yml
 if [ -n "${PUBLISH_TAR:-}" ]; then
     cp /tmp/dbg/meson-dist/umockdev-*.tar.xz /source
 fi

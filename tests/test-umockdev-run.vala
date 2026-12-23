@@ -826,8 +826,6 @@ main (string[] args)
   else
       rootdir = ".";
   tests_dir = Path.get_dirname (args[0]);
-    if (tests_dir.has_suffix (".libs")) // libtool hack
-        tests_dir = Path.get_dirname (tests_dir);
 
   // general operations
   Test.add_func ("/umockdev-run/exit_code", t_run_exit_code);
