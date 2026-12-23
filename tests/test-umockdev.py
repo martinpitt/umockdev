@@ -273,19 +273,12 @@ A: simple_attr=1
             self.assertEqual(f.read(), b'\x41\xFF\x00\x05\xFF\x00')
 
     def test_add_from_string_errors(self):
-        try:
-            # python 3.2+
-            assertRaisesRegex = self.assertRaisesRegex
-        except AttributeError:
-            # python 2 && python < 3.2
-            assertRaisesRegex = self.assertRaisesRegexp
-
         # does not start with P:
-        with assertRaisesRegex(GLib.GError, 'must start with.*P:'):
+        with self.assertRaisesRegex(GLib.GError, 'must start with.*P:'):
             self.testbed.add_from_string('E: SIMPLE_PROP=1\n')
 
         # no value
-        with assertRaisesRegex(GLib.GError, 'malformed attribute'):
+        with self.assertRaisesRegex(GLib.GError, 'malformed attribute'):
             self.testbed.add_from_string('P: /devices/dev1\nE: SIMPLE_PROP\n')
 
     def test_custom_ioctl(self):
