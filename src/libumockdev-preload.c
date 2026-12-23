@@ -1678,6 +1678,7 @@ int prefix ## stat ## suffix (int ver, const char *path, struct stat ## suffix *
 
 /* wrapper template for __fxstatat family */
 #define WRAP_VERFSTATAT(prefix, suffix) \
+int prefix ## fxstatat ## suffix (int ver, int dirfd, const char *path, struct stat ## suffix *st, int flags); \
 int prefix ## fxstatat ## suffix (int ver, int dirfd, const char *path, struct stat ## suffix *st, int flags) \
 { \
     const char *p;                                                                \
@@ -1819,11 +1820,8 @@ WRAP_VERSTAT(__x,);
 WRAP_VERSTAT(__x, 64);
 WRAP_VERSTAT(__lx,);
 WRAP_VERSTAT(__lx, 64);
-
-#ifdef HAVE_FXSTATAT
 WRAP_VERFSTATAT(__,);
 WRAP_VERFSTATAT(__,64);
-#endif
 
 int statx(int dirfd, const char *pathname, int flags, unsigned mask, struct statx * stx)
 {
