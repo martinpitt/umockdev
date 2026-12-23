@@ -60,11 +60,6 @@ endif
 
 conf.set_quoted('VERSION', meson.project_version())
 
-# glibc versions somewhere between 2.28 and 2.34
-if cc.has_function('__fxstatat', prefix: '#include <sys/stat.h>')
-  add_project_arguments('-DHAVE_FXSTATAT', language: 'c')
-endif
-
 # glibc 2.36
 if cc.has_function('open_tree', prefix: '#include <sys/mount.h>')
   add_project_arguments('-DHAVE_OPEN_TREE', language: 'c')

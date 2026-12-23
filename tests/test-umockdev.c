@@ -53,6 +53,11 @@
 #include "umockdev.h"
 #include "utils.h"
 
+#if defined(__GLIBC__) && defined(__x86_64__)
+/* glibc 2.33 dropped this from the headers, but still provides it for old programs */
+extern int __fxstatat(int ver, int dirfd, const char *path, struct stat *st, int flags);
+#endif
+
 #define UNUSED __attribute__ ((unused))
 #define UNUSED_DATA UNUSED gconstpointer data
 
@@ -1410,6 +1415,13 @@ t_testbed_dev_access(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     memset(&st, 42, sizeof st);
     g_assert_cmpint(fstatat(AT_FDCWD, "/dev/zero", &st, 0), ==, 0);
     assert_dev_zero_stat(&st);
+
+#if defined(__GLIBC__) && defined(__x86_64__)
+    /* programs built against glibc < 2.33 call this instead of fstatat(); the version number is architecture specific */
+    memset(&st, 42, sizeof st);
+    g_assert_cmpint(__fxstatat(1, AT_FDCWD, "/dev/zero", &st, 0), ==, 0);
+    assert_dev_zero_stat(&st);
+#endif
 
 #ifdef __GLIBC__
     struct statx stx;
