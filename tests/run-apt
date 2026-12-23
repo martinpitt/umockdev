@@ -18,9 +18,6 @@ IMAGE="${1:-docker.io/amd64/ubuntu:rolling}"
 $RUNC run --interactive ${RUNC_OPTIONS:-} ${OPTS:-} --volume `pwd`:/source${MOUNT_MODE:-} "$IMAGE" /bin/sh << EOF
 set -ex
 
-# avoid meson exit code 125; https://github.com/containers/podman/issues/11540
-trap '[ \$? -eq 0 ] || exit 1' EXIT
-
 # go-faster apt
 echo  'Acquire::Languages "none";' > /etc/apt/apt.conf.d/90nolanguages
 
@@ -49,17 +46,8 @@ export BRITTLE_TESTS="${BRITTLE_TESTS:-}"
 cd /source
 meson setup /tmp/dbg --buildtype debug --prefix /usr -Dgtk_doc=true -Db_coverage=\$coverage --werror
 cd /tmp/dbg
-if meson dist --help | grep -q no-tests; then
-    if { meson --version; echo 0.62.0; } | sort -V | head -n1 | grep -q "^0.62.0"; then
-        # HACK: --allow-dirty workaround for https://github.com/mesonbuild/meson/issues/10329
-        meson dist --no-test --allow-dirty
-    else
-        meson dist --no-test
-    fi
-else
-    # HACK: force gtk-doc build for older meson releases
-    DESTDIR=/tmp/inst meson install
-fi
+# git considers the read-only /source mount dirty, as files have a different owner than in its index
+meson dist --no-tests --allow-dirty
 meson test -v --num-processes=1
 # valgrind is broken on i386
 if [ "\$(dpkg --print-architecture)" = "amd64" ]; then
