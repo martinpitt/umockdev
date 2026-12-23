@@ -1194,7 +1194,7 @@ public class Testbed: GLib.Object {
         string? recorded_dev = null;
         size_t len;
         MatchInfo match;
-        LinuxFixes.Input.Event ev = {};
+        Linux.Input.Event ev = {};
         var default_dev_re = new Regex("^# device (.*)$");
         var event_re = new Regex("^E: ([0-9]+)\\.([0-9]+) +([0-9a-fA-F]+) +([0-9a-fA-F]+) +(-?[0-9]+) *#?");
 
@@ -1229,7 +1229,7 @@ public class Testbed: GLib.Object {
             ev.code = (uint16) ulong.parse (match.fetch(4), 16);
             ev.value = int.parse(match.fetch(5));
 
-            uint8[] ev_data = new uint8[sizeof(LinuxFixes.Input.Event)];
+            uint8[] ev_data = new uint8[sizeof(Linux.Input.Event)];
             Posix.memcpy(ev_data, &ev, ev_data.length);
             script += "r " + delay.to_string() + " " + ScriptRunner.encode(ev_data) + "\n";
         }
