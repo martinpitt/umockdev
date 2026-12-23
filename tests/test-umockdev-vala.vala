@@ -20,7 +20,6 @@
 
 using UMockdevUtils;
 using Assertions;
-using GLibc;
 
 #if HAVE_SELINUX
 using Selinux;
@@ -651,9 +650,7 @@ t_usbfs_ioctl_pcap ()
    * 1.11 it did that with 64 bit loads on a record that it only aligns to 4
    * bytes, which is a SIGBUS on architectures that do not do unaligned access.
    */
-  GLibc.Utsname utsbuf;
-  GLibc.uname (out utsbuf);
-  if (utsbuf.machine ==  "sparc64") {
+  if (Posix.utsname ().machine == "sparc64") {
       stdout.printf ("[SKIP libpcap < 1.11 crashes on big endian strict alignment machines]\n");
       return;
   }
