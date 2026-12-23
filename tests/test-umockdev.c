@@ -54,8 +54,9 @@
 #include "utils.h"
 
 #if defined(__GLIBC__) && defined(__x86_64__)
-/* glibc 2.33 dropped this from the headers, but still provides it for old programs */
+/* glibc 2.33 dropped these from the headers, but still provides them for old programs */
 extern int __fxstatat(int ver, int dirfd, const char *path, struct stat *st, int flags);
+extern int __fxstat(int ver, int fd, struct stat *st);
 #endif
 
 #define UNUSED __attribute__ ((unused))
@@ -1516,6 +1517,16 @@ t_testbed_dev_access(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     g_assert_cmpint(fd1, !=, fd2);
     assert_dev_zero_fstat(fd1);
     assert_dev_zero_fstat(fd2);
+
+#if defined(__GLIBC__) && defined(__x86_64__)
+    /* the same for fstat() in programs built against glibc < 2.33 */
+    fd = g_open("/dev/zero", O_RDONLY, 0);
+    g_assert_cmpint(fd, >, 0);
+    memset(&st, 42, sizeof st);
+    g_assert_cmpint(__fxstat(1, fd, &st), ==, 0);
+    close(fd);
+    assert_dev_zero_stat(&st);
+#endif
 }
 
 /* musl provides this, glibc only has the raw union member */

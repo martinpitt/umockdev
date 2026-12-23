@@ -1710,6 +1710,21 @@ int prefix ## fstat ## suffix (int fd, struct stat ## suffix *st) \
     } \
     return ret; \
 }
+
+/* wrapper template for __fxstat family */
+#define WRAP_VERFSTAT(prefix, suffix) \
+int prefix ## fxstat ## suffix (int ver, int fd, struct stat ## suffix *st); \
+int prefix ## fxstat ## suffix (int ver, int fd, struct stat ## suffix *st) \
+{ \
+    libc_func(prefix ## fxstat ## suffix, int, int, int, struct stat ## suffix *); \
+    DBG(DBG_PATH, "testbed wrapped " #prefix "fxstat" #suffix "(%i)\n", fd); \
+    int ret = _ ## prefix ## fxstat ## suffix(ver, fd, st); \
+    if (ret == 0) { \
+        fstat_adjust_emulated_device(fd, &st->st_mode, &st->st_rdev); \
+    } \
+    return ret; \
+}
+
 /* wrapper template for open family */
 #define WRAP_OPEN(prefix, suffix) \
 int prefix ## open ## suffix (const char *path, int flags, ...)            \
@@ -1822,6 +1837,8 @@ WRAP_VERSTAT(__lx,);
 WRAP_VERSTAT(__lx, 64);
 WRAP_VERFSTATAT(__,);
 WRAP_VERFSTATAT(__,64);
+WRAP_VERFSTAT(__,);
+WRAP_VERFSTAT(__,64);
 
 int statx(int dirfd, const char *pathname, int flags, unsigned mask, struct statx * stx)
 {
