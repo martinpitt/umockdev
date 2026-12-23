@@ -6,7 +6,7 @@ version_xml = configure_file(
 gnome = import('gnome')
 gnome.gtkdoc('umockdev',
   main_xml: 'umockdev-docs.xml',
-  src_dir: [meson.build_root()],
+  src_dir: [meson.project_build_root()],
   content_files: [version_xml],
   gobject_typesfile: 'umockdev.types',
   scan_args: ['--ignore-decorators', 'VALA_EXTERN'],

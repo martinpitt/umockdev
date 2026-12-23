@@ -1,5 +1,6 @@
 project('umockdev', 'c', 'vala',
   version: run_command(meson.current_source_dir() / 'src' / 'getversion.sh', check: true).stdout().strip(),
+  meson_version: '>= 0.56',
   license: 'LGPLv2.1+')
 
 srcdir = meson.current_source_dir() / 'src'
@@ -57,7 +58,6 @@ if cc.get_id() == 'clang'
   add_project_arguments('-Wno-incompatible-function-pointer-types', language: 'c')
 endif
 
-conf.set('PACKAGE_NAME', meson.project_name())
 conf.set_quoted('VERSION', meson.project_version())
 
 # glibc versions somewhere between 2.28 and 2.34
