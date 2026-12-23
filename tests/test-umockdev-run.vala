@@ -627,15 +627,9 @@ t_input_touchpad ()
             out props_out, out props_err, out props_exit);
 
     /* shut down X; this requires extra force due to https://launchpad.net/bugs/1853266 */
-#if VALA_0_40
     Posix.kill (xorg_pid, Posix.Signal.TERM);
     Posix.kill (xorg_pid, Posix.Signal.QUIT);
     Posix.kill (xorg_pid, Posix.Signal.KILL);
-#else
-    Posix.kill (xorg_pid, Posix.SIGTERM);
-    Posix.kill (xorg_pid, Posix.SIGQUIT);
-    Posix.kill (xorg_pid, Posix.SIGKILL);
-#endif
     try {
         Process.spawn_sync (null, {"pkill", "-9", "-f", "Xorg.*/tests/xorg-dummy.conf"}, null, SpawnFlags.SEARCH_PATH, null, null, null, null);
     } catch (Error e) {}
@@ -704,11 +698,7 @@ t_input_evtest ()
 
     // our script covers 1.4 seconds, give it some slack
     Posix.sleep (2 * slow_testbed_factor);
-#if VALA_0_40
     Posix.kill (evtest_pid, Posix.Signal.TERM);
-#else
-    Posix.kill (evtest_pid, Posix.SIGTERM);
-#endif
     var sout = new uint8[10000];
     var serr = new uint8[10000];
     ssize_t sout_len = Posix.read (outfd, sout, sout.length);
@@ -791,11 +781,7 @@ E: 0.500000 0001 001e 0000        # EV_KEY / KEY_A                0
     // our script covers 0.5 seconds, give it some slack
     Posix.sleep (1 * slow_testbed_factor);
     checked_remove (evemu_file);
-#if VALA_0_40
     Posix.kill (evtest_pid, Posix.Signal.TERM);
-#else
-    Posix.kill (evtest_pid, Posix.SIGTERM);
-#endif
     var sout = new uint8[10000];
     var serr = new uint8[10000];
     ssize_t sout_len = Posix.read (outfd, sout, sout.length);

@@ -80,21 +80,12 @@ spawn_process_under_test(string[] argv, owned ChildWatchFunc watch_cb) throws Sp
 
     // propagate signals to the child
     var act = Posix.sigaction_t() { sa_handler = pud_sig_handler, sa_flags = Posix.SA_RESETHAND };
-#if VALA_0_40
     Posix.sigemptyset (out act.sa_mask);
     assert (Posix.sigaction (Posix.Signal.TERM, act, null) == 0);
     assert (Posix.sigaction (Posix.Signal.HUP, act, null) == 0);
     assert (Posix.sigaction (Posix.Signal.INT, act, null) == 0);
     assert (Posix.sigaction (Posix.Signal.QUIT, act, null) == 0);
     assert (Posix.sigaction (Posix.Signal.ABRT, act, null) == 0);
-#else
-    Posix.sigemptyset (act.sa_mask);
-    assert (Posix.sigaction (Posix.SIGTERM, act, null) == 0);
-    assert (Posix.sigaction (Posix.SIGHUP, act, null) == 0);
-    assert (Posix.sigaction (Posix.SIGINT, act, null) == 0);
-    assert (Posix.sigaction (Posix.SIGQUIT, act, null) == 0);
-    assert (Posix.sigaction (Posix.SIGABRT, act, null) == 0);
-#endif
 
     process_under_test_watch_cb = (owned) watch_cb;
     ChildWatch.add(process_under_test, pud_watch_cb);
