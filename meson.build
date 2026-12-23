@@ -65,11 +65,6 @@ if cc.has_function('__fxstatat', prefix: '#include <sys/stat.h>')
   add_project_arguments('-DHAVE_FXSTATAT', language: 'c')
 endif
 
-# Not always explicit
-if cc.has_function('openat64', prefix: '#include <fcntl.h>')
-  add_project_arguments('-DHAVE_OPENAT64', language: 'c')
-endif
-
 # glibc 2.36
 if cc.has_function('open_tree', prefix: '#include <sys/mount.h>')
   add_project_arguments('-DHAVE_OPEN_TREE', language: 'c')
