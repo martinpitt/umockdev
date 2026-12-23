@@ -99,11 +99,6 @@ extern int clock_gettime(clockid_t clockid, struct timespec *tp);
 #endif
 #endif
 
-/* fix missing O_TMPFILE on some systems */
-#ifndef O_TMPFILE
-#define O_TMPFILE (__O_TMPFILE | O_DIRECTORY)
-#endif
-
 /********************************
  *
  * Utility functions
