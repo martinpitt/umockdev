@@ -83,7 +83,6 @@ meson.add_dist_script(srcdir / 'getversion.sh')
 
 optional_defines = []
 
-dl = cc.find_library('dl')
 selinux = cc.find_library('libselinux', required: false)
 if selinux.found()
   if cc.check_header('selinux/selinux.h')
@@ -102,14 +101,12 @@ if libpcap.version().version_compare('>= 1.11')
   add_project_arguments('-DHAVE_PCAP_ALIGNED_USB_HEADER', language: 'c')
   optional_defines += ['--define=HAVE_PCAP_ALIGNED_USB_HEADER']
 endif
-pthread = cc.find_library('pthread', required: true)
 gudev = dependency('gudev-1.0', required: false)
 python = find_program('python3', 'python', required: false)
 
 vapi_posix = valac.find_library('posix')
 vapi_linux = valac.find_library('linux')
 vala_libudev = cc.find_library('udev')
-vala_libutil = cc.find_library('util')
 
 # local VAPIs
 vapi_config = valac.find_library('config', dirs: srcdir)
@@ -147,7 +144,6 @@ preload_lib = shared_library('umockdev-preload',
   c_args: ['-fvisibility=default'],
   link_with: preload_helpers_lib,
   version: '0.0.0',
-  dependencies: [dl, pthread],
   install: true)
 
 #
@@ -175,7 +171,7 @@ umockdev_lib = shared_library('umockdev',
    'src/debug.c'],
   vala_vapi: 'umockdev-1.0.vapi',
   vala_gir: 'UMockdev-1.0.gir',
-  dependencies: [glib, gobject, gio, gio_unix, vapi_posix, vapi_linux, vala_libudev, vala_libutil, vapi_ioctl, vapi_selinux, libpcap, selinux],
+  dependencies: [glib, gobject, gio, gio_unix, vapi_posix, vapi_linux, vala_libudev, vapi_ioctl, vapi_selinux, libpcap, selinux],
   link_with: [umockdev_utils_lib],
   link_depends: ['src/umockdev.map'],
   link_args: [
@@ -291,7 +287,7 @@ if gudev.found()
   test('umockdev', executable('test-umockdev',
     'tests/test-umockdev.c',
     include_directories: include_directories('src'),
-    dependencies: [glib, libudev, gudev, dl],
+    dependencies: [glib, libudev, gudev],
     link_with: [umockdev_lib],
     # for tests/dlopen-ctor.c's constructor calling back into the test
     export_dynamic: true),
@@ -326,7 +322,7 @@ test('umockdev-run', executable('test-umockdev-run',
 
 test('umockdev-record', executable('test-umockdev-record',
     'tests/test-umockdev-record.vala',
-    dependencies: [glib, gobject, gio, gio_unix, vapi_posix, vapi_linux, vapi_assertions, vapi_config, vala_libutil, vapi_selinux, selinux],
+    dependencies: [glib, gobject, gio, gio_unix, vapi_posix, vapi_linux, vapi_assertions, vapi_config, vapi_selinux, selinux],
     link_with: [umockdev_lib, umockdev_utils_lib],
     vala_args: optional_defines),
   depends: [umockdev_record_exe, preload_lib, test_readbyte_exe, test_chatter_exe, test_chatter_stream_exe],
