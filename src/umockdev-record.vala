@@ -55,7 +55,6 @@ devices_from_dir (string dir, ref GenericArray<string> devs)
         devs.add(dir);
 }
 
-[CCode (array_length=false, array_null_terminated=true)]
 static string[]
 all_devices ()
 {
@@ -438,14 +437,13 @@ main (string[] args)
 
     // device dump mode
     if (opt_ioctl == null && opt_script.length == 0 && opt_evemu_events.length == 0) {
-        // Evaluate --all and resolve devices
         if (opt_all)
-            opt_devices = all_devices();
+            dump_devices(all_devices());
         else {
             for (int i = 0; i < opt_devices.length; ++i)
                 opt_devices[i] = resolve(opt_devices[i]);
+            dump_devices(opt_devices);
         }
-        dump_devices(opt_devices);
         return 0;
     }
 
