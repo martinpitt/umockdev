@@ -249,7 +249,7 @@ test_env.prepend('PATH', meson.current_build_dir())
 test_env.prepend('GI_TYPELIB_PATH', meson.current_build_dir())
 
 installed_env = environment()
-test_env.set('TOP_SRCDIR', meson.current_source_dir())
+installed_env.set('TOP_SRCDIR', meson.current_source_dir())
 
 add_test_setup('default',
   exe_wrapper: srcdir / 'umockdev-wrapper',
@@ -267,10 +267,11 @@ add_test_setup('valgrind',
   env: test_env)
 
 add_test_setup('installed',
-  exe_wrapper: 'umockdev-wrapper',
+  # meson always puts the build directory into $LD_LIBRARY_PATH, so override it
+  exe_wrapper: ['env', 'LD_LIBRARY_PATH=' + get_option('prefix') / get_option('libdir'), 'umockdev-wrapper'],
   # podman often hangs for a while in overlayfs
   timeout_multiplier: 5,
-  env: test_env)
+  env: installed_env)
 
 test_chatter_exe = executable('chatter', 'tests/chatter.c')
 test_chatter_stream_exe = executable('chatter-socket-stream', 'tests/chatter-socket-stream.c')
