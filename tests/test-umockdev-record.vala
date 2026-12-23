@@ -174,8 +174,8 @@ A: knobs/red=off
 
 """);
 
-    // with --all it should have all three
-    spawn ("umockdev-record" + " --all", out sout, out serr, out exit);
+    // with --all it should have all three; gc-friendly zeroes memory, which hides overflows
+    spawn ("env -u G_DEBUG umockdev-record --all", out sout, out serr, out exit);
     assert_cmpstr (serr, CompareOperator.EQ, "");
     assert_cmpint (exit, CompareOperator.EQ, 0);
     assert (sout.contains ("P: /devices/dev1/subdev1\n"));
