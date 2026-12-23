@@ -1142,7 +1142,7 @@ t_testbed_libc(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     g_assert_cmpint(fd, >=, 0);
     close(fd);
 
-#ifdef HAVE_OPENAT64
+#ifdef __GLIBC__
     fd = openat64(dirfd_root, "sys/devices/dev1/simple_attr", O_RDONLY);
     if (fd < 0)
         perror("openat64");
@@ -1174,7 +1174,7 @@ t_testbed_libc(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     g_assert_cmpint(openat(dirfd_bin, "pd1", O_RDONLY), <, 0);
     g_assert_cmpint(errno, ==, ENOENT);
 
-#ifdef HAVE_OPENAT64
+#ifdef __GLIBC__
     g_assert_cmpint(openat64(dirfd_bin, "sys", O_RDONLY), <, 0);
 
     errno = 0;
