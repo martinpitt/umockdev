@@ -14,9 +14,6 @@ IMAGE="${1:-docker.io/alpine}"
 [ "${IMAGE%i386*}" = "$IMAGE" ] || OPTS="${OPTS:-} --arch i386"
 
 $RUNC run --interactive ${OPTS:-} --volume `pwd`:/source:ro "$IMAGE" /bin/sh <<EOF
-# avoid meson exit code 125; https://github.com/containers/podman/issues/11540
-trap '[ \$? -eq 0 ] || exit 1' EXIT
-
 # install build dependencies
 apk add --no-cache meson git gcc musl-dev glib-dev eudev eudev-dev libpcap-dev vala linux-headers xz usbutils ${EXTRA_PACKAGES:-}
 

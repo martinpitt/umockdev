@@ -13,9 +13,6 @@ fi
 $RUNC run --interactive ${RUNC_OPTIONS:-} ${OPTS:-} --volume `pwd`:/source:ro ${1:-registry.fedoraproject.org/fedora} /bin/sh << EOF
 set -eu
 
-# avoid meson exit code 125; https://github.com/containers/podman/issues/11540
-trap '[ \$? -eq 0 ] || exit 1' EXIT
-
 dnf -y update
 
 if [ -n "${SYSTEMD_MAIN:-}" ]; then
@@ -28,20 +25,16 @@ if grep -q ID=.*centos /etc/os-release; then
     repos=--enablerepo=crb
     packages=""
     coverage=false
-    # building gtk-doc does not yet work with meson 0.49.2
-    gtk_doc=false
 # don't run coverage on rawhide, toolchain is sometimes unstable
 elif grep -q rawhide /etc/os-release; then
     packages="evtest gphoto2"
     coverage=false
-    gtk_doc=true
 else
     # gcovr 5.2+ is broken: https://bugzilla.redhat.com/show_bug.cgi?id=2166960
     # packages="gcovr"
     # coverage=true
     packages="evtest gphoto2"
     coverage=false
-    gtk_doc=true
 fi
 
 # install build and test dependencies
@@ -55,10 +48,7 @@ git config --global safe.directory /source
 export BRITTLE_TESTS="${BRITTLE_TESTS:-}"
 cd /source
 
-# thanks gcc for making your major version so easy to parse
-GCC_VERSION=\\\$(gcc --version | grep -oE '[0-9]+\.[0-9]+' | head -n1 | cut -f1 -d.)
-
-meson setup /tmp/dbg --buildtype debug --prefix /usr -Dgtk_doc=\${gtk_doc} -Db_coverage=\$coverage --werror
+meson setup /tmp/dbg --buildtype debug --prefix /usr -Dgtk_doc=true -Db_coverage=\$coverage --werror
 cd /tmp/dbg
 DESTDIR=/tmp/inst meson install
 meson test -v --num-processes=1
@@ -74,12 +64,7 @@ CC=clang meson setup /tmp/clang -Dgtk_doc=false --werror
 meson test -C /tmp/clang -v --num-processes=1
 
 # build with optimization and fortify
-if [ \\\$GCC_VERSION -ge 12 ]; then
-    fortify_level=3
-else
-    fortify_level=2
-fi
-CFLAGS="-O2 -D_FORTIFY_SOURCE=\\\$fortify_level" meson setup /tmp/fortify -Dgtk_doc=false --werror
+CFLAGS="-O2 -D_FORTIFY_SOURCE=3" meson setup /tmp/fortify -Dgtk_doc=false --werror
 meson test -C /tmp/fortify/ -v --num-processes=1
 EOG
 
