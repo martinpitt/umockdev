@@ -21,20 +21,16 @@ if [ -n "${SYSTEMD_MAIN:-}" ]; then
     dnf -y update --repo=system_systemd --setopt=install_weak_deps=False
 fi
 
+coverage=false
 if grep -q ID=.*centos /etc/os-release; then
     repos=--enablerepo=crb
     packages=""
-    coverage=false
-# don't run coverage on rawhide, toolchain is sometimes unstable
-elif grep -q rawhide /etc/os-release; then
-    packages="evtest gphoto2"
-    coverage=false
 else
-    # gcovr 5.2+ is broken: https://bugzilla.redhat.com/show_bug.cgi?id=2166960
-    # packages="gcovr"
-    # coverage=true
-    packages="evtest gphoto2"
-    coverage=false
+    packages="evtest gphoto2 gcovr"
+    # don't run coverage on rawhide, toolchain is sometimes unstable
+    if ! grep -q rawhide /etc/os-release; then
+        coverage=true
+    fi
 fi
 
 # install build and test dependencies
