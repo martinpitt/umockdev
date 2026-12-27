@@ -196,7 +196,8 @@ main (string[] args)
     try {
         child_pid = spawn_process_under_test (opt_program, child_watch_cb);
     } catch (Error e) {
-        error("Cannot run %s: %s", opt_program[0], e.message);
+        stderr.printf ("Error: Cannot run %s: %s\n", opt_program[0], e.message);
+        return 1;
     }
 
     loop.run();
