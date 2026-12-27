@@ -834,22 +834,29 @@ ioctl_emulate_open(int fd, const char *dev_path, bool is_emulated)
 {
     libc_func(socket, int, int, int, int);
     libc_func(connect, int, int, const struct sockaddr *, socklen_t);
-    bool is_default = false;
+    const char *prefix = getenv("UMOCKDEV_DIR");
+    const char *root = is_emulated ? prefix : "";
+    char path[PATH_MAX];
+    bool is_default = true;
     int sock;
     int ret;
     struct ioctl_fd_info *fdinfo;
     struct sockaddr_un addr;
 
-    if (strncmp(dev_path, "/dev/", 5) != 0)
+    if (prefix == NULL || strncmp(dev_path, "/dev/", 5) != 0)
+        return;
+    if (snprintf(path, sizeof path, "%s%s", root, dev_path) >= (int) sizeof path)
         return;
 
     addr.sun_family = AF_UNIX;
-    snprintf(addr.sun_path, sizeof(addr.sun_path), "%s/ioctl/%s", getenv("UMOCKDEV_DIR"), dev_path);
-
-    if (path_exists (addr.sun_path) != 0) {
-        snprintf(addr.sun_path, sizeof(addr.sun_path), "%s/ioctl/_default", getenv("UMOCKDEV_DIR"));
-        is_default = true;
+    /* the handler is usually attached to the device node, but the program may open a symlink to it */
+    for (const char *dev = path + strlen(root); dev != NULL && is_default; dev = next_dev_path(root, path)) {
+        snprintf(addr.sun_path, sizeof(addr.sun_path), "%s/ioctl/%s", prefix, dev);
+        is_default = path_exists(addr.sun_path) != 0;
     }
+
+    if (is_default)
+        snprintf(addr.sun_path, sizeof(addr.sun_path), "%s/ioctl/_default", prefix);
 
     int orig_errno = errno;
     sock = _socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
