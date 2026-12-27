@@ -1,0 +1,19 @@
+#!/bin/sh
+# Run a test program with its own $TMPDIR, and remove that afterwards. Tests
+# can't clean up by themselves if they fail, crash, or get killed.
+# Successful tests must not leave any files behind.
+set -eu
+
+TMPDIR=$(mktemp -d "${TMPDIR:-/tmp}/umockdev-test.XXXXXX")
+export TMPDIR
+trap 'rm -rf "$TMPDIR"' EXIT
+# not all shells run the EXIT trap on signals
+trap 'exit 1' HUP INT TERM
+
+"$@"
+
+leftover=$(ls -A "$TMPDIR")
+if [ -n "$leftover" ]; then
+    echo "ERROR: test left files in \$TMPDIR:" $leftover >&2
+    exit 1
+fi

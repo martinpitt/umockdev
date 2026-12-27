@@ -247,14 +247,15 @@ installed_env = environment()
 installed_env.set('TOP_SRCDIR', meson.current_source_dir())
 
 add_test_setup('default',
-  exe_wrapper: srcdir / 'umockdev-wrapper',
+  exe_wrapper: [testsdir / 'tmpdir-wrapper', srcdir / 'umockdev-wrapper'],
   # podman often hangs for a while in overlayfs
   timeout_multiplier: 5,
   env: test_env,
   is_default: true)
 
 add_test_setup('valgrind',
-  exe_wrapper: [srcdir / 'umockdev-wrapper', 'valgrind', '-q', '--leak-check=full', '--show-possibly-lost=no',
+  exe_wrapper: [testsdir / 'tmpdir-wrapper', srcdir / 'umockdev-wrapper',
+    'valgrind', '-q', '--leak-check=full', '--show-possibly-lost=no',
     '--gen-suppressions=all', '--suppressions=' + srcdir / 'valgrind.supp',
     '--errors-for-leak-kinds=definite', '--error-exitcode=33',
     '--trace-children=yes', '--trace-children-skip=/bin*,/usr/bin/*,/usr/local/bin/*'],
@@ -263,7 +264,7 @@ add_test_setup('valgrind',
 
 add_test_setup('installed',
   # meson always puts the build directory into $LD_LIBRARY_PATH, so override it
-  exe_wrapper: ['env', 'LD_LIBRARY_PATH=' + get_option('prefix') / get_option('libdir'), 'umockdev-wrapper'],
+  exe_wrapper: [testsdir / 'tmpdir-wrapper', 'env', 'LD_LIBRARY_PATH=' + get_option('prefix') / get_option('libdir'), 'umockdev-wrapper'],
   # podman often hangs for a while in overlayfs
   timeout_multiplier: 5,
   env: installed_env)
