@@ -304,6 +304,14 @@ t_run_invalid_ioctl ()
 }
 
 static void
+t_run_invalid_pcap ()
+{
+    // unspecified pcap file
+    check_program_error ("true", "-p /sys/devices/foo -- true",
+        "--pcap argument must be");
+}
+
+static void
 t_run_invalid_script ()
 {
     // wrongly formatted option
@@ -843,6 +851,7 @@ main (string[] args)
   Test.add_func ("/umockdev-run/invalid-args", t_run_invalid_args);
   Test.add_func ("/umockdev-run/invalid-device", t_run_invalid_device);
   Test.add_func ("/umockdev-run/invalid-ioctl", t_run_invalid_ioctl);
+  Test.add_func ("/umockdev-run/invalid-pcap", t_run_invalid_pcap);
   Test.add_func ("/umockdev-run/invalid-script", t_run_invalid_script);
   Test.add_func ("/umockdev-run/invalid-program", t_run_invalid_program);
 

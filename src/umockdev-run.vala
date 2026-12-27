@@ -130,9 +130,9 @@ main (string[] args)
     }
 
     foreach (var i in opt_pcap) {
-        string[] parts = i.split ("=", 2); // sysfsname, ioctlfilename
+        string[] parts = i.split ("=", 2); // sysfs path, pcapfilename
         if (parts.length != 2) {
-            stderr.printf ("Error: --ioctl argument must be devname=filename\n");
+            stderr.printf ("Error: --pcap argument must be sysfs=filename\n");
             return 1;
         }
         try {

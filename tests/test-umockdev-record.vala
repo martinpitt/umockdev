@@ -926,12 +926,12 @@ t_system_evemu_log ()
            out sout, out serr, out exit);
     assert_cmpint (exit, CompareOperator.NE, 1);
     assert_cmpstr (sout, CompareOperator.EQ, "");
-    assert (serr.contains ("--ioctl"));
-    assert (serr.contains ("="));
+    assert_in ("--evemu-events argument must be devname=filename", serr);
     assert (!FileUtils.test (log, FileTest.EXISTS));
 
     DirUtils.remove (workdir);
 }
+
 static void
 t_run_invalid_args ()
 {

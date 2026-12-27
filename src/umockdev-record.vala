@@ -296,13 +296,13 @@ dump_devices(string[] devices)
     }
 }
 
-// split a devname=filename argument into a device number and a file name
+// split the devname=filename argument of option into a device number and a file name
 static void
-split_devfile_arg(string arg, out string dev, out string devnum, out bool is_block, out string fname) throws Error
+split_devfile_arg(string option, string arg, out string dev, out string devnum, out bool is_block, out string fname) throws Error
 {
-    string[] parts = arg.split ("=", 2); // devname, ioctlfilename
+    string[] parts = arg.split ("=", 2); // devname, filename
     if (parts.length != 2)
-        throw new OptionError.BAD_VALUE("--ioctl argument must be devname=filename");
+        throw new OptionError.BAD_VALUE("%s argument must be devname=filename", option);
     dev = parts[0];
     fname = parts[1];
 
@@ -331,7 +331,7 @@ record_ioctl(string root_dir, string arg) throws Error
     UMockdev.IoctlBase handler;
     string dev, devnum, outfile;
     bool is_block;
-    split_devfile_arg(arg, out dev, out devnum, out is_block, out outfile);
+    split_devfile_arg("--ioctl", arg, out dev, out devnum, out is_block, out outfile);
 
     /* SPI: major 153, character device */
     if (!is_block && devnum.has_prefix("153:"))
@@ -348,11 +348,11 @@ record_ioctl(string root_dir, string arg) throws Error
 // Record reads/writes for given device into outfile
 static uint record_script_counter = 0;
 static void
-record_script(string arg, string format) throws Error
+record_script(string option, string arg, string format) throws Error
 {
     string dev, devnum, outfile;
     bool is_block;
-    split_devfile_arg(arg, out dev, out devnum, out is_block, out outfile);
+    split_devfile_arg(option, arg, out dev, out devnum, out is_block, out outfile);
     string c = record_script_counter.to_string();
 
     checked_setenv("UMOCKDEV_SCRIPT_RECORD_FILE_" + c, outfile);
@@ -457,9 +457,9 @@ main (string[] args)
         if (opt_ioctl != null)
             handler = record_ioctl(root_dir, opt_ioctl);
         foreach (string s in opt_script)
-            record_script(s, "default");
+            record_script("--script", s, "default");
         foreach (string s in opt_evemu_events)
-            record_script(s, "evemu");
+            record_script("--evemu-events", s, "evemu");
 
         // we want to run opt_program as a subprocess instead of execve()ing, so
         // that we can run device script threads in the background
