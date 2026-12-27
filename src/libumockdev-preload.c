@@ -416,7 +416,9 @@ resolve_dirfd_path(int dirfd, const char *pathname)
     const char *p = NULL;
     int trapped = 0;
 
-    if ((strncmp(pathname, "sys", 3) == 0 || strncmp(pathname, "dev", 3) == 0) &&
+    /* statx() allows a NULL path */
+    if (pathname != NULL &&
+        (strncmp(pathname, "sys", 3) == 0 || strncmp(pathname, "dev", 3) == 0) &&
         (pathname[3] == '/' || pathname[3] == '\0')) {
         static char buf[PATH_MAX], link[PATH_MAX];
         snprintf(buf, sizeof(buf), "/proc/self/fd/%d", dirfd);
@@ -448,12 +450,14 @@ static bool is_dir_or_contained(const char *path, const char *dir, const char *s
             (path[dir_len + subdir_len] == '\0' || path[dir_len + subdir_len] == '/'));
 }
 
+/* fd can also be AT_FDCWD */
 static bool get_fd_path(int fd, char *path_out, size_t path_size)
 {
-    static char fdpath[PATH_MAX];
+    char fdpath[50] = "/proc/self/cwd";
     libc_func(readlink, ssize_t, const char*, char *, size_t);
 
-    snprintf(fdpath, sizeof fdpath, "/proc/self/fd/%i", fd);
+    if (fd != AT_FDCWD)
+        snprintf(fdpath, sizeof fdpath, "/proc/self/fd/%i", fd);
     int orig_errno = errno;
     ssize_t linklen = _readlink(fdpath, path_out, path_size);
     errno = orig_errno;
@@ -731,6 +735,29 @@ fstat_adjust_emulated_device(int fd, mode_t *st_mode, dev_t *st_rdev)
 
         if (get_fd_path(fd, linkpath, sizeof linkpath))
             stat_adjust_testbed_path(linkpath, st_mode, st_rdev);
+    }
+}
+
+/* Adjust successful stat result of path relative to dirfd, which got resolved to p.
+ *
+ * Needs to be called with TRAP_PATH_LOCK, as p usually is trap_path()'s static buffer. */
+static void
+statat_adjust_emulated_device(int dirfd, const char *path, const char *p, mode_t *st_mode, dev_t *st_rdev)
+{
+    if (p != path) {
+        stat_adjust_testbed_path(p, st_mode, st_rdev);
+    } else if (path[0] == '\0') {
+        /* AT_EMPTY_PATH */
+        fstat_adjust_emulated_device(dirfd, st_mode, st_rdev);
+    } else if (path[0] != '/') {
+        /* did not need redirection, but dirfd may already be in the testbed */
+        char abspath[PATH_MAX];
+
+        if (!get_fd_path(dirfd, abspath, sizeof abspath))
+            return;
+        size_t len = strlen(abspath);
+        if (snprintf(abspath + len, sizeof abspath - len, "/%s", path) < (int) (sizeof abspath - len))
+            stat_adjust_testbed_path(abspath, st_mode, st_rdev);
     }
 }
 
@@ -1634,10 +1661,9 @@ rettype name(const char *path, arg2t arg2, arg3t arg3, arg4t arg4) \
     return r;                                                        \
 }
 
-/* needs to be called with TRAP_PATH_LOCK, as p usually is trap_path()'s static buffer */
-#define STAT_ADJUST_MODE \
-    if (ret == 0 && p != path) \
-        stat_adjust_testbed_path(p, &st->st_mode, &st->st_rdev);
+#define STAT_ADJUST_MODE(dirfd) \
+    if (ret == 0) \
+        statat_adjust_emulated_device(dirfd, path, p, &st->st_mode, &st->st_rdev)
 
 /* wrapper template for stat family; note that we abuse the sticky bit in
  * the emulated /dev to indicate a block device (the sticky bit has no
@@ -1658,7 +1684,7 @@ int prefix ## stat ## suffix (const char *path, struct stat ## suffix *st) \
     }                                                                                \
     DBG(DBG_PATH, "testbed wrapped " #prefix "stat" #suffix "(%s) -> %s\n", path, p);        \
     ret = _ ## prefix ## stat ## suffix(p, st);                                        \
-    STAT_ADJUST_MODE;                                                           \
+    STAT_ADJUST_MODE(AT_FDCWD);                                                 \
     TRAP_PATH_UNLOCK;                                                                \
     return ret;                                                                        \
 }
@@ -1680,7 +1706,7 @@ int prefix ## fstatat ## suffix (int dirfd, const char *path, struct stat ## suf
     }                                                                                \
     DBG(DBG_PATH, "testbed wrapped " #prefix "fstatat" #suffix "(%s) -> %s\n", path, p); \
     ret = _ ## prefix ## fstatat ## suffix(dirfd, p, st, flags);                \
-    STAT_ADJUST_MODE;                                                           \
+    STAT_ADJUST_MODE(dirfd);                                                    \
     TRAP_PATH_UNLOCK;                                                                \
     return ret;                                                                        \
 }
@@ -1705,7 +1731,7 @@ int prefix ## stat ## suffix (int ver, const char *path, struct stat ## suffix *
     }                                                                                \
     DBG(DBG_PATH, "testbed wrapped " #prefix "stat" #suffix "(%s) -> %s\n", path, p);        \
     ret = _ ## prefix ## stat ## suffix(ver, p, st);                                \
-    STAT_ADJUST_MODE;                                                           \
+    STAT_ADJUST_MODE(AT_FDCWD);                                                 \
     TRAP_PATH_UNLOCK;                                                                \
     return ret;                                                                        \
 }
@@ -1726,7 +1752,7 @@ int prefix ## fxstatat ## suffix (int ver, int dirfd, const char *path, struct s
     }                                                                                \
     DBG(DBG_PATH, "testbed wrapped " #prefix "fxstatat" #suffix "(%s) -> %s\n", path, p); \
     ret = _ ## prefix ## fxstatat ## suffix(ver, dirfd, p, st, flags);                \
-    STAT_ADJUST_MODE;                                                           \
+    STAT_ADJUST_MODE(dirfd);                                                    \
     TRAP_PATH_UNLOCK;                                                                \
     return ret;                                                                        \
 }
@@ -1883,18 +1909,18 @@ int statx(int dirfd, const char *pathname, int flags, unsigned mask, struct stat
     int r;
 
     TRAP_PATH_LOCK;
-    p = trap_path(pathname);
+    p = resolve_dirfd_path(dirfd, pathname);
     DBG(DBG_PATH, "testbed wrapped statx (%s) -> %s\n", pathname, p ?: "NULL");
     if (p == NULL)
         r = -1;
     else
         r = _statx(dirfd, p, flags, mask, stx);
 
-    if (r == 0 && p != pathname) {
+    if (r == 0) {
         /* struct statx has different types than struct stat */
         mode_t mode = stx->stx_mode;
         dev_t rdev = makedev(stx->stx_rdev_major, stx->stx_rdev_minor);
-        stat_adjust_testbed_path(p, &mode, &rdev);
+        statat_adjust_emulated_device(dirfd, pathname, p, &mode, &rdev);
         stx->stx_mode = mode;
         stx->stx_rdev_major = major(rdev);
         stx->stx_rdev_minor = minor(rdev);
