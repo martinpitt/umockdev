@@ -354,33 +354,77 @@ lookup_rdev(const char *map, const char *name, dev_t *rdev)
     return true;
 }
 
+/* Change path (PATH_MAX buffer) to what it points to: normalize its directory,
+ * or if it already is, follow the symlink in the last component.
+ * Return false if there is nothing left to follow. */
+static bool
+follow_symlink(char *path)
+{
+    libc_func(realpath, char *, const char *, char *);
+    libc_func(readlink, ssize_t, const char*, char*, size_t);
+    char dir[PATH_MAX], next[PATH_MAX], target[PATH_MAX];
+    int orig_errno = errno;
+    bool followed = false;
+
+    char *name = strrchr(path, '/');
+    *name = '\0';
+    bool dir_ok = _realpath(path, dir) != NULL;
+    *name = '/';
+    if (!dir_ok || snprintf(next, sizeof next, "%s%s", dir, name) >= (int) sizeof next)
+        goto out;
+
+    if (strcmp(next, path) == 0) {
+        ssize_t len = _readlink(path, target, sizeof target - 1);
+        if (len < 0)
+            goto out;
+        target[len] = '\0';
+        if (target[0] == '/')
+            strcpy(next, target);
+        else if (snprintf(next, sizeof next, "%s/%s", dir, target) >= (int) sizeof next)
+            goto out;
+    }
+    strcpy(path, next);
+    followed = true;
+out:
+    errno = orig_errno;
+    return followed;
+}
+
+/* A device can have several names through symlinks. Iterate over them:
+ *
+ *   for (dev = path + strlen(root); dev != NULL; dev = next_dev_path(root, path))
+ *
+ * path is a PATH_MAX buffer with an existing (thus no symlink loop) device
+ * below root/dev/. root is the testbed directory, or empty for real devices.
+ *
+ * This can't just use realpath(), as devices which are emulated by a pty are
+ * symlinks to that. When arriving there, this returns NULL and path is the pty. */
+static const char *
+next_dev_path(const char *root, char *path)
+{
+    size_t root_len = strlen(root);
+
+    if (follow_symlink(path) && strncmp(path, root, root_len) == 0 && strncmp(path + root_len, "/dev/", 5) == 0)
+        return path + root_len;
+    return NULL;
+}
+
 /* Return the device number of an emulated device, or 0 if it does not have any */
 static dev_t
 get_rdev(const char *nodename)
 {
-    libc_func(realpath, char *, const char *, char *);
     const char *prefix = getenv("UMOCKDEV_DIR");
-    char path[PATH_MAX], dev_dir[PATH_MAX], node[PATH_MAX];
+    char path[PATH_MAX];
     dev_t rdev = 0;
 
-    if (lookup_rdev(".node", nodename, &rdev))
-        return rdev;
+    if (prefix == NULL || snprintf(path, sizeof path, "%s/dev/%s", prefix, nodename) >= (int) sizeof path)
+        return 0;
 
-    /* nodename may be a symlink or not normalized, so find the actual node */
-    int orig_errno = errno;
-    if (prefix != NULL &&
-        snprintf(path, sizeof path, "%s/dev", prefix) < (int) sizeof path &&
-        _realpath(path, dev_dir) != NULL &&
-        snprintf(path, sizeof path, "%s/dev/%s", prefix, nodename) < (int) sizeof path &&
-        _realpath(path, node) != NULL) {
-        size_t dev_dir_len = strlen(dev_dir);
+    for (const char *dev = path + strlen(prefix); dev != NULL; dev = next_dev_path(prefix, path))
+        if (lookup_rdev(".node", dev + strlen("/dev/"), &rdev))
+            return rdev;
 
-        if (strncmp(node, dev_dir, dev_dir_len) == 0 && node[dev_dir_len] == '/')
-            lookup_rdev(".node", node + dev_dir_len + 1, &rdev);
-        else
-            lookup_rdev(".ptymap", node, &rdev);
-    }
-    errno = orig_errno;
+    lookup_rdev(".ptymap", path, &rdev);
     return rdev;
 }
 
