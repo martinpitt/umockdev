@@ -29,6 +29,8 @@ int
 main(int argc, char **argv)
 {
     char buf;
+    /* hide the size from the compiler, so that _FORTIFY_SOURCE has to check it at runtime */
+    volatile size_t count = 1;
 
     if (argc < 2 || argc > 3) {
         fprintf(stderr, "Usage: %s file [open|openat|fopen|dup]\n", argv[0]);
@@ -46,7 +48,7 @@ main(int argc, char **argv)
             perror("open");
             return 1;
         }
-        len = read(fd, &buf, 1);
+        len = read(fd, &buf, count);
         if (len < 0) {
             perror("read");
             return 1;
@@ -63,7 +65,7 @@ main(int argc, char **argv)
             perror("fopen");
             return 1;
         }
-        len = fread(&buf, 1, 1, f);
+        len = fread(&buf, 1, count, f);
         if (len != 1 && ferror(f) != 0) {
             perror("fread");
             return 1;

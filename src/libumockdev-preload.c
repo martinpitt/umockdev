@@ -1393,6 +1393,30 @@ script_record_op(char op, int fd, const void *buf, ssize_t size)
 }
 
 
+/* Record an fread() or fwrite() which returned res */
+static void
+script_record_stream_op(char op, FILE *stream, const void *ptr, size_t size, size_t res)
+{
+    script_record_op(op, fileno(stream), ptr, (res == 0 && ferror(stream)) ? -1 : (ssize_t) (res * size));
+}
+
+/* Common implementation of read() and its fortified variant */
+static ssize_t
+do_read(int fd, void *buf, size_t count)
+{
+    libc_func(read, ssize_t, int, void *, size_t);
+    ssize_t res;
+
+    res = remote_emulate(fd, IOCTL_REQ_READ, (long) buf, (long) count);
+    if (res != UNHANDLED) {
+        DBG(DBG_IOCTL, "ioctl fd %i read of %d bytes: emulated, result %i\n", fd, (int) count, (int) res);
+        return res;
+    }
+    res = _read(fd, buf, count);
+    script_record_op('r', fd, buf, res);
+    return res;
+}
+
 /* Forget everything we track about fd, as it is being closed, or as a wrapper
  * just created it: then anything still tracked for its number belongs to an
  * earlier fd that got closed behind the wrappers' back, e.g. with
@@ -1430,6 +1454,19 @@ fd_track_open(int fd, const char *path, const char *p)
     ioctl_emulate_open(fd, path, path != p);
     if (path == p)
         script_record_open(fd);
+}
+
+/* Same for the result of openat(), which may have failed */
+static void
+fd_track_openat(int fd, const char *path, const char *p)
+{
+    if (fd < 0)
+        return;
+    /* like open(); a relative path does not tell the device path */
+    if (path[0] == '/')
+        fd_track_open(fd, path, p);
+    else
+        fd_untrack(fd);
 }
 
 /* newfd was duplicated from oldfd (dup() & friends). Both share the same open
@@ -1823,6 +1860,8 @@ WRAP_FSTATAT(__,64_time64);
 #endif
 
 WRAP_3ARGS(ssize_t, -1, readlink, char *, size_t);
+ssize_t __readlink_chk(const char *path, char *buf, size_t bufsiz, size_t buflen);
+WRAP_4ARGS(ssize_t, -1, __readlink_chk, char *, size_t, size_t);
 
 WRAP_4ARGS(ssize_t, -1, getxattr, const char*, void*, size_t);
 WRAP_4ARGS(ssize_t, -1, lgetxattr, const char*, void*, size_t);
@@ -1945,20 +1984,37 @@ int prefix ## openat ## suffix (int dirfd, const char *pathname, int flags, ...)
     } else                                                                                        \
         ret =  _ ## prefix ## openat ## suffix(dirfd, p, flags);                                \
     TRAP_PATH_UNLOCK;                                                                                \
-    /* like open(); a relative pathname does not tell the device path */                        \
-    if (ret >= 0 && pathname[0] == '/')                                                         \
-        fd_track_open(ret, pathname, p);                                                        \
-    else if (ret >= 0)                                                                          \
-        fd_untrack(ret);                                                                        \
+    fd_track_openat(ret, pathname, p);                                                          \
+    return ret;                                                                                 \
+}
+
+#define WRAP_OPENAT2(prefix, suffix) \
+int prefix ## openat ## suffix (int dirfd, const char *pathname, int flags)                     \
+{ \
+    const char *p;                                                                              \
+    libc_func(prefix ## openat ## suffix, int, int, const char *, int);                         \
+    int ret;                                                                                    \
+    TRAP_PATH_LOCK;                                                                             \
+    p = resolve_dirfd_path(dirfd, pathname);                                                    \
+    if (p == NULL) { TRAP_PATH_UNLOCK; return -1; }                                             \
+    DBG(DBG_PATH, "testbed wrapped " #prefix "openat" #suffix "(%s) -> %s\n", pathname, p);     \
+    ret = _ ## prefix ## openat ## suffix(dirfd, p, flags);                                     \
+    TRAP_PATH_UNLOCK;                                                                           \
+    fd_track_openat(ret, pathname, p);                                                          \
     return ret;                                                                                 \
 }
 
 WRAP_OPENAT(,);
 
 #ifdef __GLIBC__
+int __openat_2(int dirfd, const char *pathname, int flags);
+int __openat64_2(int dirfd, const char *pathname, int flags);
+
 WRAP_OPEN(, 64);
 WRAP_OPEN2(__,64_2);
 WRAP_OPENAT(, 64);
+WRAP_OPENAT2(__,_2);
+WRAP_OPENAT2(__,64_2);
 #endif
 
 #if defined(__GLIBC__) && defined(HAVE_OPEN_TREE)
@@ -2087,17 +2143,19 @@ __getcwd_chk(char *buf, size_t size, size_t buflen)
 ssize_t
 read(int fd, void *buf, size_t count)
 {
-    libc_func(read, ssize_t, int, void *, size_t);
-    ssize_t res;
+    return do_read(fd, buf, count);
+}
 
-    res = remote_emulate(fd, IOCTL_REQ_READ, (long) buf, (long) count);
-    if (res != UNHANDLED) {
-        DBG(DBG_IOCTL, "ioctl fd %i read of %d bytes: emulated, result %i\n", fd, (int) count, (int) res);
-        return res;
-    }
-    res = _read(fd, buf, count);
-    script_record_op('r', fd, buf, res);
-    return res;
+ssize_t __read_chk(int fd, void *buf, size_t count, size_t buflen);
+ssize_t
+__read_chk(int fd, void *buf, size_t count, size_t buflen)
+{
+    libc_func(__read_chk, ssize_t, int, void *, size_t, size_t);
+
+    /* let glibc abort the program, also for emulated devices */
+    if (count > buflen)
+        return ___read_chk(fd, buf, count, buflen);
+    return do_read(fd, buf, count);
 }
 
 ssize_t
@@ -2123,7 +2181,19 @@ fread(void *ptr, size_t size, size_t nmemb, FILE * stream)
     size_t res;
 
     res = _fread(ptr, size, nmemb, stream);
-    script_record_op('r', fileno(stream), ptr, (res == 0 && ferror(stream)) ? -1 : (ssize_t) (res * size));
+    script_record_stream_op('r', stream, ptr, size, res);
+    return res;
+}
+
+size_t __fread_chk(void *ptr, size_t buflen, size_t size, size_t nmemb, FILE *stream);
+size_t
+__fread_chk(void *ptr, size_t buflen, size_t size, size_t nmemb, FILE *stream)
+{
+    libc_func(__fread_chk, size_t, void *, size_t, size_t, size_t, FILE *);
+    size_t res;
+
+    res = ___fread_chk(ptr, buflen, size, nmemb, stream);
+    script_record_stream_op('r', stream, ptr, size, res);
     return res;
 }
 
@@ -2134,7 +2204,7 @@ fwrite(const void *ptr, size_t size, size_t nmemb, FILE * stream)
     size_t res;
 
     res = _fwrite(ptr, size, nmemb, stream);
-    script_record_op('w', fileno(stream), ptr, (res == 0 && ferror(stream)) ? -1 : (ssize_t) (res * size));
+    script_record_stream_op('w', stream, ptr, size, res);
     return res;
 }
 
@@ -2150,6 +2220,19 @@ fgets(char *s, int size, FILE * stream)
         len = strlen(res);
         script_record_op('r', fileno(stream), s, len);
     }
+    return res;
+}
+
+char *__fgets_chk(char *s, size_t buflen, int size, FILE *stream);
+char *
+__fgets_chk(char *s, size_t buflen, int size, FILE *stream)
+{
+    libc_func(__fgets_chk, char *, char *, size_t, int, FILE *);
+    char *res;
+
+    res = ___fgets_chk(s, buflen, size, stream);
+    if (res != NULL)
+        script_record_op('r', fileno(stream), s, strlen(res));
     return res;
 }
 
@@ -2171,6 +2254,18 @@ recv(int fd, void *buf, size_t count, int flags)
     ssize_t res;
 
     res = _recv(fd, buf, count, flags);
+    script_record_op('r', fd, buf, res);
+    return res;
+}
+
+ssize_t __recv_chk(int fd, void *buf, size_t count, size_t buflen, int flags);
+ssize_t
+__recv_chk(int fd, void *buf, size_t count, size_t buflen, int flags)
+{
+    libc_func(__recv_chk, ssize_t, int, void *, size_t, size_t, int);
+    ssize_t res;
+
+    res = ___recv_chk(fd, buf, count, buflen, flags);
     script_record_op('r', fd, buf, res);
     return res;
 }
