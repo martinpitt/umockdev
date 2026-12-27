@@ -16,6 +16,27 @@ checked_remove(string path)
         error("cannot remove %s: %m", path);
 }
 
+// Create a temporary directory, point $UMOCKDEV_DIR to it, and return its path.
+public string
+setup_umockdev_dir()
+{
+    string dir;
+    try {
+        dir = DirUtils.make_tmp("umockdev.XXXXXX");
+    } catch (FileError e) {
+        error("Cannot create temporary directory: %s", e.message);
+    }
+
+    // $TMPDIR may contain symlinks, but the preload library and libudev
+    // compare this to resolved paths, like the ones in /proc/self/fd/
+    string? real_dir = Posix.realpath(dir);
+    if (real_dir == null)
+        error("Cannot resolve temporary directory %s: %m", dir);
+
+    checked_setenv("UMOCKDEV_DIR", real_dir);
+    return real_dir;
+}
+
 // Recursively remove a directory and all its contents.
 public void
 remove_dir (string path, bool remove_toplevel=true)

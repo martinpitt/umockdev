@@ -450,12 +450,7 @@ main (string[] args)
         preload = preload + ":";
     checked_setenv("LD_PRELOAD", preload + "libumockdev-preload.so.0");
 
-    try {
-        root_dir = DirUtils.make_tmp("umockdev.XXXXXX");
-        checked_setenv("UMOCKDEV_DIR", root_dir);
-    } catch (FileError e) {
-        error("Cannot create temporary directory: %s", e.message);
-    }
+    root_dir = setup_umockdev_dir();
 
     // "disable" the testbed, the library will still try to load the ioctl
     FileStream.open(Path.build_filename(root_dir, "disabled"), "w");
