@@ -1041,7 +1041,8 @@ class AttributeCounterThread {
         return null;
     }
 
-    private UMockdev.Testbed tb;
+    /* unowned, as threads never release the object of their function */
+    private unowned UMockdev.Testbed tb;
     private string name;
     private string syspath;
     private uint count;
@@ -1080,7 +1081,9 @@ t_mt_parallel_attr_distinct ()
 void
 t_mt_uevent ()
 {
-  var tb = new UMockdev.Testbed ();
+  var testbed = new UMockdev.Testbed ();
+  /* unowned, as threads never release the variables which their function uses */
+  unowned UMockdev.Testbed tb = testbed;
   var gudev = new GUdev.Client ({"pci"});
   var ml = new MainLoop ();
   uint add_count = 0;

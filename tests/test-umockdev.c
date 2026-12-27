@@ -92,6 +92,23 @@ t_testbed_fixture_teardown(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     g_free(fixture->sys_dir);
 }
 
+/* Run the current test case in a subprocess with a custom $TMPDIR.
+ *
+ * If the subprocess is expected to crash, it can't clean up its own testbed.
+ * Use fixture->root_dir as tmpdir then, so that the teardown removes it. */
+static void
+trap_subprocess_tmpdir(const char *tmpdir)
+{
+    g_autofree gchar *orig_tmpdir = g_strdup(g_getenv("TMPDIR"));
+
+    g_setenv("TMPDIR", tmpdir, TRUE);
+    g_test_trap_subprocess(NULL, 10 * G_USEC_PER_SEC, 0);
+    if (orig_tmpdir)
+        g_setenv("TMPDIR", orig_tmpdir, TRUE);
+    else
+        g_unsetenv("TMPDIR");
+}
+
 static void
 t_testbed_read_buf_delay(ulong delay, int fd, char* buf, ssize_t length)
 {
@@ -842,7 +859,7 @@ t_testbed_uevent_null_action(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     if (g_test_subprocess()) {
         umockdev_testbed_uevent(fixture->testbed, syspath, NULL);
     }
-    g_test_trap_subprocess(NULL, 0, 0);
+    trap_subprocess_tmpdir(fixture->root_dir);
     g_test_trap_assert_failed();
     g_test_trap_assert_stderr ("*action != NULL*");
 }
@@ -860,7 +877,7 @@ t_testbed_uevent_action_overflow(UMockdevTestbedFixture * fixture, UNUSED_DATA)
         long_action[sizeof(long_action)-1] = '\0';
         umockdev_testbed_uevent(fixture->testbed, syspath, long_action);
     }
-    g_test_trap_subprocess(NULL, 0, 0);
+    trap_subprocess_tmpdir(fixture->root_dir);
     g_test_trap_assert_failed();
     g_test_trap_assert_stderr ("*uevent_sender_send*Property buffer overflow*");
 }
@@ -879,7 +896,7 @@ t_testbed_uevent_property_overflow(UMockdevTestbedFixture * fixture, UNUSED_DATA
                                     NULL, /* attributes */
                                     long_name, long_name, NULL);
     }
-    g_test_trap_subprocess(NULL, 0, 0);
+    trap_subprocess_tmpdir(fixture->root_dir);
     g_test_trap_assert_failed();
     g_test_trap_assert_stderr ("*uevent_sender_send*Property buffer overflow*");
 }
@@ -1652,22 +1669,10 @@ t_testbed_tmpdir_symlink(UMockdevTestbedFixture * fixture, UNUSED_DATA)
 
     /* GLib caches $TMPDIR, so this needs a new process */
     if (!g_test_subprocess()) {
-        g_autofree gchar *dir = g_dir_make_tmp("tmpdir_symlink.XXXXXX", &error);
-        g_assert_no_error(error);
-        g_autofree gchar *link = g_build_filename(dir, "link", NULL);
+        g_autofree gchar *link = g_build_filename(fixture->root_dir, "link", NULL);
         g_assert_cmpint(symlink(".", link), ==, 0);
-
-        g_autofree gchar *orig_tmpdir = g_strdup(g_getenv("TMPDIR"));
-        g_setenv("TMPDIR", link, TRUE);
-        g_test_trap_subprocess(NULL, 10 * G_USEC_PER_SEC, 0);
-        if (orig_tmpdir)
-            g_setenv("TMPDIR", orig_tmpdir, TRUE);
-        else
-            g_unsetenv("TMPDIR");
-
+        trap_subprocess_tmpdir(link);
         g_test_trap_assert_passed();
-        g_assert_cmpint(g_unlink(link), ==, 0);
-        g_assert_cmpint(g_rmdir(dir), ==, 0);
         return;
     }
 
@@ -2174,7 +2179,7 @@ close_at_exit(void)
 
 /* a fatal error in the preload must exit, even if atexit() handlers call wrapped functions */
 static void
-t_testbed_fd_map_overflow_exit(UNUSED UMockdevTestbedFixture * fixture, UNUSED_DATA)
+t_testbed_fd_map_overflow_exit(UMockdevTestbedFixture * fixture, UNUSED_DATA)
 {
     if (g_test_subprocess()) {
         atexit(close_at_exit);
@@ -2183,7 +2188,7 @@ t_testbed_fd_map_overflow_exit(UNUSED UMockdevTestbedFixture * fixture, UNUSED_D
         g_assert_not_reached();
     }
 
-    g_test_trap_subprocess(NULL, 10 * G_USEC_PER_SEC, 0);
+    trap_subprocess_tmpdir(fixture->root_dir);
     g_assert(!g_test_trap_reached_timeout());
     g_test_trap_assert_failed();
     g_test_trap_assert_stderr("*fd_map_add(): overflow*");
