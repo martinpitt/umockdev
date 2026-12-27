@@ -490,6 +490,16 @@ adjust_emulated_device_mode_rdev(const char *dev_path, mode_t *st_mode, dev_t *s
     *st_rdev = get_rdev(dev_path + 5);
 }
 
+/* Adjust stat result of path, if that is an emulated device in the testbed directory */
+static void
+stat_adjust_testbed_path(const char *path, mode_t *st_mode, dev_t *st_rdev)
+{
+    const char *prefix = getenv("UMOCKDEV_DIR");
+
+    if (is_dir_or_contained(path, prefix, "/dev") && is_emulated_device(path, *st_mode))
+        adjust_emulated_device_mode_rdev(path + strlen(prefix), st_mode, st_rdev);
+}
+
 /********************************
  *
  * fd -> pointer map
@@ -719,21 +729,8 @@ fstat_adjust_emulated_device(int fd, mode_t *st_mode, dev_t *st_rdev)
     if (is_fd_in_mock(fd, "/dev")) {
         static char linkpath[PATH_MAX];
 
-        if (get_fd_path(fd, linkpath, sizeof linkpath)) {
-            /* Extract the /dev/... part from the mock path */
-            const char *umockdev_dir = getenv("UMOCKDEV_DIR");
-            if (umockdev_dir) {
-                size_t prefix_len = strlen(umockdev_dir);
-                if (strncmp(linkpath, umockdev_dir, prefix_len) == 0 &&
-                    strncmp(linkpath + prefix_len, "/dev/", 5) == 0) {
-                    const char *dev_path = linkpath + prefix_len;
-                    if (is_emulated_device(linkpath, *st_mode)) {
-                        DBG(DBG_PATH, "fstat(%i): adjusting untracked emulated device %s\n", fd, dev_path);
-                        adjust_emulated_device_mode_rdev(dev_path, st_mode, st_rdev);
-                    }
-                }
-            }
-        }
+        if (get_fd_path(fd, linkpath, sizeof linkpath))
+            stat_adjust_testbed_path(linkpath, st_mode, st_rdev);
     }
 }
 
@@ -1637,10 +1634,10 @@ rettype name(const char *path, arg2t arg2, arg3t arg3, arg4t arg4) \
     return r;                                                        \
 }
 
+/* needs to be called with TRAP_PATH_LOCK, as p usually is trap_path()'s static buffer */
 #define STAT_ADJUST_MODE \
-    if (ret == 0 && p != path && strncmp(path, "/dev/", 5) == 0 \
-            && is_emulated_device(p, st->st_mode)) \
-        adjust_emulated_device_mode_rdev(path, &st->st_mode, &st->st_rdev);
+    if (ret == 0 && p != path) \
+        stat_adjust_testbed_path(p, &st->st_mode, &st->st_rdev);
 
 /* wrapper template for stat family; note that we abuse the sticky bit in
  * the emulated /dev to indicate a block device (the sticky bit has no
@@ -1661,8 +1658,8 @@ int prefix ## stat ## suffix (const char *path, struct stat ## suffix *st) \
     }                                                                                \
     DBG(DBG_PATH, "testbed wrapped " #prefix "stat" #suffix "(%s) -> %s\n", path, p);        \
     ret = _ ## prefix ## stat ## suffix(p, st);                                        \
-    TRAP_PATH_UNLOCK;                                                                \
     STAT_ADJUST_MODE;                                                           \
+    TRAP_PATH_UNLOCK;                                                                \
     return ret;                                                                        \
 }
 
@@ -1683,8 +1680,8 @@ int prefix ## fstatat ## suffix (int dirfd, const char *path, struct stat ## suf
     }                                                                                \
     DBG(DBG_PATH, "testbed wrapped " #prefix "fstatat" #suffix "(%s) -> %s\n", path, p); \
     ret = _ ## prefix ## fstatat ## suffix(dirfd, p, st, flags);                \
-    TRAP_PATH_UNLOCK;                                                                \
     STAT_ADJUST_MODE;                                                           \
+    TRAP_PATH_UNLOCK;                                                                \
     return ret;                                                                        \
 }
 
@@ -1708,8 +1705,8 @@ int prefix ## stat ## suffix (int ver, const char *path, struct stat ## suffix *
     }                                                                                \
     DBG(DBG_PATH, "testbed wrapped " #prefix "stat" #suffix "(%s) -> %s\n", path, p);        \
     ret = _ ## prefix ## stat ## suffix(ver, p, st);                                \
-    TRAP_PATH_UNLOCK;                                                                \
     STAT_ADJUST_MODE;                                                           \
+    TRAP_PATH_UNLOCK;                                                                \
     return ret;                                                                        \
 }
 
@@ -1729,8 +1726,8 @@ int prefix ## fxstatat ## suffix (int ver, int dirfd, const char *path, struct s
     }                                                                                \
     DBG(DBG_PATH, "testbed wrapped " #prefix "fxstatat" #suffix "(%s) -> %s\n", path, p); \
     ret = _ ## prefix ## fxstatat ## suffix(ver, dirfd, p, st, flags);                \
-    TRAP_PATH_UNLOCK;                                                                \
     STAT_ADJUST_MODE;                                                           \
+    TRAP_PATH_UNLOCK;                                                                \
     return ret;                                                                        \
 }
 
@@ -1892,25 +1889,17 @@ int statx(int dirfd, const char *pathname, int flags, unsigned mask, struct stat
         r = -1;
     else
         r = _statx(dirfd, p, flags, mask, stx);
-    TRAP_PATH_UNLOCK;
 
-    if (r == 0 && p != pathname && strncmp(pathname, "/dev/", 5) == 0
-            && is_emulated_device(p, stx->stx_mode)) {
-        /* Adjust mode using the common helper - need to handle type conversion for statx */
-        mode_t adjusted_mode = stx->stx_mode;
-        dev_t dummy_rdev = 0;
-        adjust_emulated_device_mode_rdev(pathname, &adjusted_mode, &dummy_rdev);
-        stx->stx_mode = adjusted_mode;
-
-        /* Handle statx-specific rdev fields */
-        unsigned maj, min;
-        if (get_rdev_maj_min(pathname + 5, &maj, &min)) {
-            stx->stx_rdev_major = maj;
-            stx->stx_rdev_minor = min;
-        } else {
-            stx->stx_rdev_major = stx->stx_rdev_minor = 0;
-        }
+    if (r == 0 && p != pathname) {
+        /* struct statx has different types than struct stat */
+        mode_t mode = stx->stx_mode;
+        dev_t rdev = makedev(stx->stx_rdev_major, stx->stx_rdev_minor);
+        stat_adjust_testbed_path(p, &mode, &rdev);
+        stx->stx_mode = mode;
+        stx->stx_rdev_major = major(rdev);
+        stx->stx_rdev_minor = minor(rdev);
     }
+    TRAP_PATH_UNLOCK;
     return r;
 }
 

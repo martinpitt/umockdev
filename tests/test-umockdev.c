@@ -1559,6 +1559,36 @@ t_testbed_dev_access(UMockdevTestbedFixture * fixture, UNUSED_DATA)
 #endif
 }
 
+/* Check that all *stat*() functions which take a dirfd see the emulated /dev/sdx */
+static void
+assert_sdx_statat(int dirfd, const char *path, int flags)
+{
+    struct stat st;
+
+    g_assert_cmpint(fstatat(dirfd, path, &st, flags), ==, 0);
+    g_assert(S_ISBLK(st.st_mode));
+    g_assert_cmpuint(st.st_rdev, ==, makedev(8, 16));
+}
+
+static void
+t_testbed_statat_dirfd(UMockdevTestbedFixture * fixture, UNUSED_DATA)
+{
+    g_autoptr(GError) error = NULL;
+
+    umockdev_testbed_add_from_string(fixture->testbed,
+            "P: /devices/sdx\nN: sdx\nE: SUBSYSTEM=block\nE: DEVNAME=/dev/sdx\nA: dev=8:16\n", &error);
+    g_assert_no_error(error);
+
+    int dirfd_root = open("/", O_RDONLY | O_DIRECTORY);
+    g_assert_cmpint(dirfd_root, >=, 0);
+
+    assert_sdx_statat(AT_FDCWD, "/dev/sdx", 0);
+    assert_sdx_statat(dirfd_root, "/dev/sdx", 0);
+    assert_sdx_statat(dirfd_root, "dev/sdx", 0);
+
+    close(dirfd_root);
+}
+
 /* musl provides this, glibc only has the raw union member */
 #ifndef sigev_notify_thread_id
 #define sigev_notify_thread_id _sigev_un._tid
@@ -3121,6 +3151,8 @@ main(int argc, char **argv)
     /* tests for mocking /dev */
     g_test_add("/umockdev-testbed/dev_access", UMockdevTestbedFixture, NULL, t_testbed_fixture_setup,
                t_testbed_dev_access, t_testbed_fixture_teardown);
+    g_test_add("/umockdev-testbed/statat_dirfd", UMockdevTestbedFixture, NULL, t_testbed_fixture_setup,
+               t_testbed_statat_dirfd, t_testbed_fixture_teardown);
     g_test_add("/umockdev-testbed/lock_signal_safety", UMockdevTestbedFixture, NULL, t_testbed_fixture_setup,
                t_testbed_lock_signal_safety, t_testbed_fixture_teardown);
     g_test_add("/umockdev-testbed/lock_signal_mask_threads", UMockdevTestbedFixture, NULL, t_testbed_fixture_setup,
