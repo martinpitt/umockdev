@@ -1125,6 +1125,12 @@ t_testbed_libc(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     g_assert_cmpint(errno, ==, ENOENT);
 #endif
 
+    /* readlinkat */
+
+    ssize_t linklen = readlinkat(AT_FDCWD, "/sys/bus/pci/devices/dev1", pathbuf, sizeof(pathbuf));
+    g_assert_cmpint(linklen, >, 0);
+    g_assert_cmpmem(pathbuf, linklen, "../../../devices/dev1", strlen("../../../devices/dev1"));
+
     /* openat */
 
     int dirfd_root = open("/", O_RDONLY | O_DIRECTORY);
