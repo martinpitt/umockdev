@@ -271,6 +271,8 @@ t_run_invalid_device ()
 
     check_program_error ("true", "-d " + umockdev_file, "Invalid record file " +
                             umockdev_file + ": missing SUBSYSTEM");
+
+    checked_remove (umockdev_file);
 }
 
 static void
