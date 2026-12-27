@@ -1645,6 +1645,51 @@ t_testbed_statat_dirfd(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     close(dirfd_root);
 }
 
+/* Check that stat() and fstat() see path as an emulated device */
+static void
+assert_stat_dev(const char *path, mode_t type, dev_t rdev)
+{
+    struct stat st;
+
+    g_assert_cmpint(stat(path, &st), ==, 0);
+    g_assert_cmpuint(st.st_mode & S_IFMT, ==, type);
+    g_assert_cmpuint(st.st_rdev, ==, rdev);
+
+    int fd = open(path, O_RDONLY | O_NOCTTY);
+    g_assert_cmpint(fd, >=, 0);
+    g_assert_cmpint(fstat(fd, &st), ==, 0);
+    g_assert_cmpuint(st.st_mode & S_IFMT, ==, type);
+    g_assert_cmpuint(st.st_rdev, ==, rdev);
+    close(fd);
+}
+
+static void
+t_testbed_stat_symlink(UMockdevTestbedFixture * fixture, UNUSED_DATA)
+{
+    g_autoptr(GError) error = NULL;
+    struct stat st;
+
+    umockdev_testbed_add_from_string(fixture->testbed,
+            "P: /devices/sdx\nN: sdx\nS: disk/by-id/foo\nE: SUBSYSTEM=block\nE: DEVNAME=/dev/sdx\n"
+            "E: DEVLINKS=/dev/disk/by-id/foo\nA: dev=8:16\n\n"
+            "P: /devices/ttyx\nN: ttyx\nS: serial/by-id/bar\nE: SUBSYSTEM=tty\nE: DEVNAME=/dev/ttyx\n"
+            "E: DEVLINKS=/dev/serial/by-id/bar\nA: dev=188:1\n", &error);
+    g_assert_no_error(error);
+
+    /* emulated by a file */
+    assert_stat_dev("/dev/sdx", S_IFBLK, makedev(8, 16));
+    assert_stat_dev("/dev/disk/by-id/foo", S_IFBLK, makedev(8, 16));
+    assert_stat_dev("/dev/./disk/../sdx", S_IFBLK, makedev(8, 16));
+    g_assert_cmpint(lstat("/dev/disk/by-id/foo", &st), ==, 0);
+    g_assert(S_ISLNK(st.st_mode));
+
+    /* emulated by a PTY */
+    assert_stat_dev("/dev/ttyx", S_IFCHR, makedev(188, 1));
+    assert_stat_dev("/dev/serial/by-id/bar", S_IFCHR, makedev(188, 1));
+    g_assert_cmpint(lstat("/dev/serial/by-id/bar", &st), ==, 0);
+    g_assert(S_ISLNK(st.st_mode));
+}
+
 /* musl provides this, glibc only has the raw union member */
 #ifndef sigev_notify_thread_id
 #define sigev_notify_thread_id _sigev_un._tid
@@ -3209,6 +3254,8 @@ main(int argc, char **argv)
                t_testbed_dev_access, t_testbed_fixture_teardown);
     g_test_add("/umockdev-testbed/statat_dirfd", UMockdevTestbedFixture, NULL, t_testbed_fixture_setup,
                t_testbed_statat_dirfd, t_testbed_fixture_teardown);
+    g_test_add("/umockdev-testbed/stat_symlink", UMockdevTestbedFixture, NULL, t_testbed_fixture_setup,
+               t_testbed_stat_symlink, t_testbed_fixture_teardown);
     g_test_add("/umockdev-testbed/lock_signal_safety", UMockdevTestbedFixture, NULL, t_testbed_fixture_setup,
                t_testbed_lock_signal_safety, t_testbed_fixture_teardown);
     g_test_add("/umockdev-testbed/lock_signal_mask_threads", UMockdevTestbedFixture, NULL, t_testbed_fixture_setup,
