@@ -1605,6 +1605,15 @@ t_testbed_statat_dirfd(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     int fd = open("/dev/sdx", O_RDONLY);
     g_assert_cmpint(fd, >=, 0);
     assert_sdx_statat(fd, "", AT_EMPTY_PATH);
+#ifdef __GLIBC__
+    /* same as ""; volatile avoids a warning, as older glibc versions declare the path as nonnull */
+    const char *volatile null_path = NULL;
+    struct statx stx;
+    g_assert_cmpint(statx(fd, null_path, AT_EMPTY_PATH, STATX_BASIC_STATS, &stx), ==, 0);
+    g_assert(S_ISBLK(stx.stx_mode));
+    g_assert_cmpuint(stx.stx_rdev_major, ==, 8);
+    g_assert_cmpuint(stx.stx_rdev_minor, ==, 16);
+#endif
 
     /* relative to current directory */
     g_autofree char *orig_cwd = g_get_current_dir();
@@ -1626,7 +1635,6 @@ t_testbed_statat_dirfd(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     g_assert_cmpint(fstatat(dirfd_bin, "dev/sdx", &st, 0), ==, -1);
     g_assert_cmpint(errno, ==, ENOENT);
 #ifdef __GLIBC__
-    struct statx stx;
     g_assert_cmpint(statx(dirfd_bin, "dev/sdx", 0, STATX_BASIC_STATS, &stx), ==, -1);
     g_assert_cmpint(errno, ==, ENOENT);
 #endif

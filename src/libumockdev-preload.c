@@ -416,9 +416,11 @@ resolve_dirfd_path(int dirfd, const char *pathname)
     const char *p = NULL;
     int trapped = 0;
 
-    /* statx() allows a NULL path */
-    if (pathname != NULL &&
-        (strncmp(pathname, "sys", 3) == 0 || strncmp(pathname, "dev", 3) == 0) &&
+    /* statx() with AT_EMPTY_PATH allows this */
+    if (pathname == NULL)
+        return "";
+
+    if ((strncmp(pathname, "sys", 3) == 0 || strncmp(pathname, "dev", 3) == 0) &&
         (pathname[3] == '/' || pathname[3] == '\0')) {
         static char buf[PATH_MAX], link[PATH_MAX];
         snprintf(buf, sizeof(buf), "/proc/self/fd/%d", dirfd);
@@ -744,11 +746,11 @@ fstat_adjust_emulated_device(int fd, mode_t *st_mode, dev_t *st_rdev)
 static void
 statat_adjust_emulated_device(int dirfd, const char *path, const char *p, mode_t *st_mode, dev_t *st_rdev)
 {
-    if (p != path) {
-        stat_adjust_testbed_path(p, st_mode, st_rdev);
-    } else if (path[0] == '\0') {
+    if (p[0] == '\0') {
         /* AT_EMPTY_PATH */
         fstat_adjust_emulated_device(dirfd, st_mode, st_rdev);
+    } else if (p != path) {
+        stat_adjust_testbed_path(p, st_mode, st_rdev);
     } else if (path[0] != '/') {
         /* did not need redirection, but dirfd may already be in the testbed */
         char abspath[PATH_MAX];
