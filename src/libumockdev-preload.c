@@ -314,52 +314,53 @@ trap_path(const char *path)
     return buf;
 }
 
+/* Look up the device number of name in one of the testbed's maps:
+ *  - .node: device name below /dev
+ *  - .ptymap: absolute path of the pty which emulates a device
+ *
+ * These are directories with symlinks from the name (with / replaced by _) to "major:minor". */
 static bool
-get_rdev_maj_min(const char *nodename, uint32_t *major, uint32_t *minor)
+lookup_rdev(const char *map, const char *name, dev_t *rdev)
 {
-    static char buf[PATH_MAX];
-    static char link[PATH_MAX];
-    int name_offset;
-    int orig_errno;
     libc_func(readlink, ssize_t, const char*, char*, size_t);
+    const char *prefix = getenv("UMOCKDEV_DIR");
+    char path[PATH_MAX];
+    char majmin[30];
+    unsigned major, minor;
 
-    name_offset = snprintf(buf, sizeof(buf), "%s/dev/.node/", getenv("UMOCKDEV_DIR"));
-    buf[sizeof(buf) - 1] = 0;
+    if (prefix == NULL)
+        return false;
+    if (snprintf(path, sizeof path, "%s/dev/%s/%s", prefix, map, name) >= (int) sizeof path)
+        return false;
+    for (char *c = path + strlen(path) - strlen(name); *c; ++c)
+        if (*c == '/')
+            *c = '_';
 
-    /* append nodename and replace / with _ */
-    strncpy(buf + name_offset, nodename, sizeof(buf) - name_offset - 1);
-    for (size_t i = name_offset; i < sizeof(buf); ++i)
-        if (buf[i] == '/')
-            buf[i] = '_';
-
-    /* read major:minor */
-    orig_errno = errno;
-    ssize_t link_len = _readlink(buf, link, sizeof(link));
-    if (link_len < 0) {
-        DBG(DBG_PATH, "get_rdev %s: cannot read link %s: %m\n", nodename, buf);
+    int orig_errno = errno;
+    ssize_t len = _readlink(path, majmin, sizeof majmin - 1);
+    if (len < 0) {
+        DBG(DBG_PATH, "lookup_rdev %s: cannot read link %s: %m\n", name, path);
         errno = orig_errno;
         return false;
     }
-    link[link_len] = '\0';
-    errno = orig_errno;
+    majmin[len] = '\0';
 
-    if (sscanf(link, "%u:%u", major, minor) != 2) {
-        DBG(DBG_PATH, "get_rdev %s: cannot decode major/minor from '%s'\n", nodename, link);
+    if (sscanf(majmin, "%u:%u", &major, &minor) != 2) {
+        DBG(DBG_PATH, "lookup_rdev %s: cannot decode major/minor from '%s'\n", name, majmin);
         return false;
     }
-    DBG(DBG_PATH, "get_rdev %s: got major/minor %u:%u\n", nodename, *major, *minor);
+    DBG(DBG_PATH, "lookup_rdev %s: got major/minor %u:%u\n", name, major, minor);
+    *rdev = makedev(major, minor);
     return true;
 }
 
 static dev_t
 get_rdev(const char *nodename)
 {
-    unsigned major, minor;
+    dev_t rdev = 0;
 
-    if (get_rdev_maj_min(nodename, &major, &minor))
-        return makedev(major, minor);
-    else
-        return (dev_t) 0;
+    lookup_rdev(".node", nodename, &rdev);
+    return rdev;
 }
 
 static dev_t
@@ -2525,13 +2526,10 @@ int
 isatty(int fd)
 {
     libc_func(isatty, int, int);
-    libc_func(readlink, ssize_t, const char*, char*, size_t);
     int result = _isatty(fd);
     char ttyname[1024];
-    char ptymap[PATH_MAX];
-    char majmin[20];
-    char *cp;
-    int orig_errno, r;
+    dev_t rdev;
+    int orig_errno;
 
     if (result != 1) {
         DBG(DBG_PATH, "isatty(%i): real function result: %i, returning that\n", fd, result);
@@ -2549,19 +2547,9 @@ isatty(int fd)
     }
 
     DBG(DBG_PATH, "isatty(%i): is a terminal, ttyname %s\n", fd, ttyname);
-    for (cp = ttyname; *cp; ++cp)
-        if (*cp == '/')
-            *cp = '_';
-    snprintf(ptymap, sizeof(ptymap), "%s/dev/.ptymap/%s", getenv("UMOCKDEV_DIR"), ttyname);
-    r = _readlink(ptymap, majmin, sizeof(majmin));
-    if (r < 0) {
-        /* failure here is normal for non-emulated devices */
-        DBG(DBG_PATH, "isatty(%i): readlink(%s) failed: %m\n", fd, ptymap);
-        goto out;
-    }
-    majmin[r] = '\0';
-    if (majmin[0] != '4' || majmin[1] != ':') {
-        DBG(DBG_PATH, "isatty(%i): major/minor is %s which is not a tty; returning 0\n", fd, majmin);
+    /* failure here is normal for non-emulated devices */
+    if (lookup_rdev(".ptymap", ttyname, &rdev) && major(rdev) != 4) {
+        DBG(DBG_PATH, "isatty(%i): major is %u which is not a tty; returning 0\n", fd, major(rdev));
         result = 0;
     }
 
