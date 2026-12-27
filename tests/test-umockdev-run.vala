@@ -592,7 +592,7 @@ t_input_touchpad ()
         return;
     }
 
-    Pid xorg_pid;
+    Pid run_pid;
     string logfile;
     Posix.close (checked_open_tmp ("Xorg.log.XXXXXX", out logfile));
     try {
@@ -600,52 +600,54 @@ t_input_touchpad ()
             "-d", rootdir + "/devices/input/synaptics-touchpad.umockdev",
             "-i", "/dev/input/event12=" + rootdir + "/devices/input/synaptics-touchpad.ioctl",
             "--", "Xorg", "-config", rootdir + "/tests/xorg-dummy.conf", "-logfile", logfile, ":5"},
-            null, SpawnFlags.SEARCH_PATH | SpawnFlags.STDERR_TO_DEV_NULL, null, out xorg_pid);
+            null, SpawnFlags.SEARCH_PATH | SpawnFlags.DO_NOT_REAP_CHILD | SpawnFlags.STDERR_TO_DEV_NULL,
+            null, out run_pid);
     } catch (SpawnError e) {
         error ("cannot call Xorg: %s", e.message);
     }
 
     /* wait until X socket is available */
-    int timeout = 50;
-    while (timeout > 0) {
-        timeout -= 1;
+    bool started = false;
+    for (int timeout = 50; timeout > 0 && !started; timeout--) {
         Posix.usleep (100000);
-        if (FileUtils.test ("/tmp/.X11-unix/X5", FileTest.EXISTS))
-            break;
-    }
-    if (timeout <= 0) {
-        stderr.printf ("SKIP: Xorg failed to start up; please ensure you have the X.org dummy driver installed, and check the log file: %s\n", logfile);
-        return;
+        started = FileUtils.test ("/tmp/.X11-unix/X5", FileTest.EXISTS);
     }
 
-    /* call xinput */
-    string xinput_out, xinput_err;
-    int xinput_exit;
-    get_program_out ("xinput", "env DISPLAY=:5 xinput", out xinput_out, out xinput_err, out xinput_exit);
+    string xinput_out = "", xinput_err = "";
+    int xinput_exit = -1;
+    string props_out = "", props_err = "";
+    int props_exit = -1;
+    if (started) {
+        get_program_out ("xinput", "env DISPLAY=:5 xinput", out xinput_out, out xinput_err, out xinput_exit);
+        get_program_out ("xinput", "env DISPLAY=:5 xinput --list-props 'SynPS/2 Synaptics TouchPad'",
+                out props_out, out props_err, out props_exit);
+    }
 
-    string props_out, props_err;
-    int props_exit;
-    get_program_out ("xinput", "env DISPLAY=:5 xinput --list-props 'SynPS/2 Synaptics TouchPad'",
-            out props_out, out props_err, out props_exit);
-
-    /* shut down X; this requires extra force due to https://launchpad.net/bugs/1853266 */
-    Posix.kill (xorg_pid, Posix.Signal.TERM);
-    Posix.kill (xorg_pid, Posix.Signal.QUIT);
-    Posix.kill (xorg_pid, Posix.Signal.KILL);
+    /* shut down X; this requires extra force due to https://launchpad.net/bugs/1853266
+     * only kill X itself, so that umockdev-run cleans up and exits */
+    string log;
     try {
-        Process.spawn_sync (null, {"pkill", "-9", "-f", "Xorg.*/tests/xorg-dummy.conf"}, null, SpawnFlags.SEARCH_PATH, null, null, null, null);
-    } catch (Error e) {}
-
-    int status;
-    Posix.waitpid (xorg_pid, out status, 0);
-    Process.close_pid (xorg_pid);
+        Process.spawn_sync (null, {"pkill", "-KILL", "-P", run_pid.to_string ()}, null, SpawnFlags.SEARCH_PATH, null, null, null, null);
+        int status;
+        assert_cmpint ((int) Posix.waitpid (run_pid, out status, 0), CompareOperator.EQ, (int) run_pid);
+        FileUtils.get_contents (logfile, out log);
+    } catch (Error e) {
+        error ("cannot shut down Xorg: %s", e.message);
+    }
+    Process.close_pid (run_pid);
     checked_remove (logfile);
-    checked_remove (logfile + ".old");
+    // only exists if X started far enough to rotate our empty log file
+    FileUtils.remove (logfile + ".old");
     // clean up lockfile after killed X server
     if (FileUtils.remove ("/tmp/.X5-lock") < 0)
         debug("failed to clean up /tmp/.X5-lock: %m");
     if (FileUtils.remove ("/tmp/.X11-unix/X5") < 0)
         debug("failed to clean up .X11-unix/X5: %m");
+
+    if (!started) {
+        stderr.printf ("SKIP: Xorg failed to start up; please ensure you have the X.org dummy driver installed. Log:\n%s\n", log);
+        return;
+    }
 
     assert_cmpstr (xinput_err, CompareOperator.EQ, "");
     assert_cmpint (xinput_exit, CompareOperator.EQ, 0);
