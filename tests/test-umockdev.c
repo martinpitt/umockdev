@@ -1645,6 +1645,52 @@ t_testbed_statat_dirfd(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     close(dirfd_root);
 }
 
+static void
+t_testbed_tmpdir_symlink(UMockdevTestbedFixture * fixture, UNUSED_DATA)
+{
+    g_autoptr(GError) error = NULL;
+
+    /* GLib caches $TMPDIR, so this needs a new process */
+    if (!g_test_subprocess()) {
+        g_autofree gchar *dir = g_dir_make_tmp("tmpdir_symlink.XXXXXX", &error);
+        g_assert_no_error(error);
+        g_autofree gchar *link = g_build_filename(dir, "link", NULL);
+        g_assert_cmpint(symlink(".", link), ==, 0);
+
+        g_autofree gchar *orig_tmpdir = g_strdup(g_getenv("TMPDIR"));
+        g_setenv("TMPDIR", link, TRUE);
+        g_test_trap_subprocess(NULL, 10 * G_USEC_PER_SEC, 0);
+        if (orig_tmpdir)
+            g_setenv("TMPDIR", orig_tmpdir, TRUE);
+        else
+            g_unsetenv("TMPDIR");
+
+        g_test_trap_assert_passed();
+        g_assert_cmpint(g_unlink(link), ==, 0);
+        g_assert_cmpint(g_rmdir(dir), ==, 0);
+        return;
+    }
+
+    umockdev_testbed_add_from_string(fixture->testbed,
+            "P: /devices/sdx\nN: sdx\nE: SUBSYSTEM=block\nE: DEVNAME=/dev/sdx\nA: dev=8:16\n", &error);
+    g_assert_no_error(error);
+
+    /* libudev finds the device */
+    g_autoptr(GUdevClient) client = g_udev_client_new(NULL);
+    g_autoptr(GUdevDevice) device = g_udev_client_query_by_sysfs_path(client, "/sys/devices/sdx");
+    g_assert(device);
+
+    /* detecting emulated devices through /proc/self/fd/ */
+    int dirfd = open("/dev", O_RDONLY | O_DIRECTORY);
+    g_assert_cmpint(dirfd, >=, 0);
+    assert_sdx_statat(dirfd, "sdx", 0);
+    int fd = openat(dirfd, "sdx", O_RDONLY);
+    g_assert_cmpint(fd, >=, 0);
+    assert_sdx_statat(fd, "", AT_EMPTY_PATH);
+    close(fd);
+    close(dirfd);
+}
+
 /* Check that stat() and fstat() see path as an emulated device */
 static void
 assert_stat_dev(const char *path, mode_t type, dev_t rdev)
@@ -3257,6 +3303,8 @@ main(int argc, char **argv)
                t_testbed_dev_access, t_testbed_fixture_teardown);
     g_test_add("/umockdev-testbed/statat_dirfd", UMockdevTestbedFixture, NULL, t_testbed_fixture_setup,
                t_testbed_statat_dirfd, t_testbed_fixture_teardown);
+    g_test_add("/umockdev-testbed/tmpdir_symlink", UMockdevTestbedFixture, NULL, t_testbed_fixture_setup,
+               t_testbed_tmpdir_symlink, t_testbed_fixture_teardown);
     g_test_add("/umockdev-testbed/stat_symlink", UMockdevTestbedFixture, NULL, t_testbed_fixture_setup,
                t_testbed_stat_symlink, t_testbed_fixture_teardown);
     g_test_add("/umockdev-testbed/lock_signal_safety", UMockdevTestbedFixture, NULL, t_testbed_fixture_setup,

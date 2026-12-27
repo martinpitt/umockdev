@@ -95,11 +95,7 @@ public class Testbed: GLib.Object {
      */
     public Testbed()
     {
-        try {
-            this.root_dir = DirUtils.make_tmp("umockdev.XXXXXX");
-        } catch (FileError e) {
-            error("Cannot create temporary directory: %s", e.message);
-        }
+        this.root_dir = setup_umockdev_dir();
         this.sys_dir = Path.build_filename(this.root_dir, "sys");
         checked_mkdir(this.sys_dir, 0755);
 
