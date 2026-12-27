@@ -54,9 +54,9 @@ if [ "\$coverage" = true ]; then
     cat meson-logs/coverage.txt
 fi
 
-# build with clang
+# build with clang; enable optimization as glibc's fortify headers behave differently than with gcc
 cd /source
-CC=clang meson setup /tmp/clang -Dgtk_doc=false --werror
+CC=clang CFLAGS="-O2 -D_FORTIFY_SOURCE=3" meson setup /tmp/clang -Dgtk_doc=false --werror
 meson test -C /tmp/clang -v --num-processes=1
 
 # build with optimization and fortify

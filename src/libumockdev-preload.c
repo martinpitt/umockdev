@@ -2018,11 +2018,26 @@ ssize_t readlinkat(int dirfd, const char *pathname, char *buf, size_t bufsiz)
     return r;
 }
 
-/* A readlinkat fortify wrapper that is used when -D_FORTIFY_SOURCE is used. */
+/* Programs built with -D_FORTIFY_SOURCE call this instead of readlinkat().
+ *
+ * This must not call our readlinkat(): with clang, that resolves to glibc's inline fortify overload,
+ * which needs the asm aliases that we disable above. */
 ssize_t __readlinkat_chk(int dirfd, const char *pathname, char *buf, size_t bufsiz, size_t buflen);
 ssize_t __readlinkat_chk(int dirfd, const char *pathname, char *buf, size_t bufsiz, size_t buflen)
 {
-    return readlinkat(dirfd, pathname, buf, bufsiz);
+    const char *p;
+    libc_func(__readlinkat_chk, ssize_t, int, const char*, char*, size_t, size_t);
+    ssize_t r;
+
+    TRAP_PATH_LOCK;
+    p = trap_path(pathname);
+    DBG(DBG_PATH, "testbed wrapped __readlinkat_chk (%s) -> %s\n", pathname, p ?: "NULL");
+    if (p == NULL)
+        r = -1;
+    else
+        r = ___readlinkat_chk(dirfd, p, buf, bufsiz, buflen);
+    TRAP_PATH_UNLOCK;
+    return r;
 }
 
 WRAP_2ARGS_PATHRET(char *, NULL, realpath, char *);
