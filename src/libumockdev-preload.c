@@ -2064,7 +2064,7 @@ ssize_t readlinkat(int dirfd, const char *pathname, char *buf, size_t bufsiz)
     size_t r;
 
     TRAP_PATH_LOCK;
-    p = trap_path(pathname);
+    p = resolve_dirfd_path(dirfd, pathname);
     DBG(DBG_PATH, "testbed wrapped readlinkat (%s) -> %s\n", pathname, p ?: "NULL");
     if (p == NULL)
         r = -1;
@@ -2086,7 +2086,7 @@ ssize_t __readlinkat_chk(int dirfd, const char *pathname, char *buf, size_t bufs
     ssize_t r;
 
     TRAP_PATH_LOCK;
-    p = trap_path(pathname);
+    p = resolve_dirfd_path(dirfd, pathname);
     DBG(DBG_PATH, "testbed wrapped __readlinkat_chk (%s) -> %s\n", pathname, p ?: "NULL");
     if (p == NULL)
         r = -1;

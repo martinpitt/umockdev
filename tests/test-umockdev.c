@@ -1200,6 +1200,25 @@ t_testbed_libc(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     g_assert_cmpint(openat64(AT_FDCWD, "sys/devices", O_RDONLY), <, 0);
 #endif
 
+    /* readlinkat with dirfd */
+
+    /* sys/ in root dir should be trapped */
+    memset(pathbuf, 0, sizeof(pathbuf));
+    linklen = readlinkat(dirfd_root, "sys/bus/pci/devices/dev1", pathbuf, sizeof(pathbuf));
+    g_assert_cmpint(linklen, >, 0);
+    g_assert_cmpmem(pathbuf, linklen, "../../../devices/dev1", strlen("../../../devices/dev1"));
+
+    /* dirfd == sys/ should be trapped */
+    memset(pathbuf, 0, sizeof(pathbuf));
+    linklen = readlinkat(dirfd_sys, "bus/pci/devices/dev1", pathbuf, sizeof(pathbuf));
+    g_assert_cmpint(linklen, >, 0);
+    g_assert_cmpmem(pathbuf, linklen, "../../../devices/dev1", strlen("../../../devices/dev1"));
+
+    /* sys/ in other dir should not be trapped */
+    errno = 0;
+    g_assert_cmpint(readlinkat(dirfd_bin, "sys/bus/pci/devices/dev1", pathbuf, sizeof(pathbuf)), <, 0);
+    g_assert_cmpint(errno, ==, ENOENT);
+
 #if defined(__GLIBC__) && defined(HAVE_OPEN_TREE)
     /* open_tree */
 
