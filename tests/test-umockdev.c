@@ -2663,6 +2663,7 @@ r 100 world\n";
   g_assert_no_error(error);
 
   /* load it */
+  gint64 start = g_get_monotonic_time();
   success = umockdev_testbed_load_script_from_string(fixture->testbed, "/dev/greeter", test_script, &error);
   g_assert_no_error(error);
   g_assert(success);
@@ -2672,13 +2673,15 @@ r 100 world\n";
   success = umockdev_testbed_wait_script(fixture->testbed, "/dev/greeter", &error);
   g_assert(success);
   g_assert_no_error(error);
+  /* waited for the whole script */
+  g_assert_cmpint(g_get_monotonic_time() - start, >=, 200000);
 
   /* start communication */
   int fd = g_open("/dev/greeter", O_RDWR, 0);
   g_assert_cmpint(fd, >=, 0);
 
-  /* we get the full message in a single read */
-  g_assert_cmpint(read(fd, buf, sizeof buf), ==, 11);
+  /* the kernel forwards pty data asynchronously, so this may take more than one read */
+  t_testbed_read_buf_delay(0, fd, buf, 11);
   g_assert_cmpint(memcmp(buf, "Hello world", 11), ==, 0);
 
   close(fd);
