@@ -298,18 +298,18 @@ dump_devices(string[] devices)
 
 // split a devname=filename argument into a device number and a file name
 static void
-split_devfile_arg(string arg, out string dev, out string devnum, out bool is_block, out string fname)
+split_devfile_arg(string arg, out string dev, out string devnum, out bool is_block, out string fname) throws Error
 {
     string[] parts = arg.split ("=", 2); // devname, ioctlfilename
     if (parts.length != 2)
-        error("--ioctl argument must be devname=filename");
+        throw new OptionError.BAD_VALUE("--ioctl argument must be devname=filename");
     dev = parts[0];
     fname = parts[1];
 
     // build device major/minor
     Posix.Stat st;
     if (Posix.stat(dev, out st) != 0)
-        error("Cannot access device %s: %m", dev);
+        throw new OptionError.BAD_VALUE("Cannot access device %s: %m", dev);
 
     is_block = Posix.S_ISBLK(st.st_mode);
     if (Posix.S_ISCHR(st.st_mode) || Posix.S_ISBLK(st.st_mode)) {
@@ -320,17 +320,13 @@ split_devfile_arg(string arg, out string dev, out string devnum, out bool is_blo
         devnum = dev;
     } else {
         // otherwise we assume that we have a sysfs device, resolve via dev attribute
-        try {
-            FileUtils.get_contents(Path.build_filename(dev, "dev"), out devnum);
-        } catch (Error e) {
-            error("Cannot open %s/dev: %s", dev, e.message);
-        }
+        FileUtils.get_contents(Path.build_filename(dev, "dev"), out devnum);
     }
 }
 
 // Record ioctls for given device into outfile
 static UMockdev.IoctlBase
-record_ioctl(string root_dir, string arg)
+record_ioctl(string root_dir, string arg) throws Error
 {
     UMockdev.IoctlBase handler;
     string dev, devnum, outfile;
@@ -352,7 +348,7 @@ record_ioctl(string root_dir, string arg)
 // Record reads/writes for given device into outfile
 static uint record_script_counter = 0;
 static void
-record_script(string arg, string format)
+record_script(string arg, string format) throws Error
 {
     string dev, devnum, outfile;
     bool is_block;
@@ -455,22 +451,23 @@ main (string[] args)
     // "disable" the testbed, the library will still try to load the ioctl
     FileStream.open(Path.build_filename(root_dir, "disabled"), "w");
 
-    // set up environment to tell our preload what to record
-    if (opt_ioctl != null)
-        handler = record_ioctl(root_dir, opt_ioctl);
-    foreach (string s in opt_script)
-        record_script(s, "default");
-    foreach (string s in opt_evemu_events)
-        record_script(s, "evemu");
-
-    // we want to run opt_program as a subprocess instead of execve()ing, so
-    // that we can run device script threads in the background
     loop = new GLib.MainLoop(null);
     try {
+        // set up environment to tell our preload what to record
+        if (opt_ioctl != null)
+            handler = record_ioctl(root_dir, opt_ioctl);
+        foreach (string s in opt_script)
+            record_script(s, "default");
+        foreach (string s in opt_evemu_events)
+            record_script(s, "evemu");
+
+        // we want to run opt_program as a subprocess instead of execve()ing, so
+        // that we can run device script threads in the background
         child_pid = spawn_process_under_test (opt_devices, child_watch_cb);
     } catch (Error e) {
         remove_dir (root_dir);
-        error ("Cannot run %s: %s", opt_devices[0], e.message);
+        stderr.printf ("Error: %s\n", e.message);
+        return 1;
     }
 
     loop.run();

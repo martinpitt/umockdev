@@ -994,7 +994,7 @@ internal class IoctlTreeRecorder : IoctlBase {
     string device;
     private IoctlTree.Tree tree;
 
-    public IoctlTreeRecorder(string device, string file)
+    public IoctlTreeRecorder(string device, string file) throws IOError
     {
         string existing_device_path = null;
         Posix.FILE log;
@@ -1008,7 +1008,7 @@ internal class IoctlTreeRecorder : IoctlBase {
 
         /* Check @DEV header and parse log */
         if (log.scanf("@DEV %ms\n", &existing_device_path) == 1 && existing_device_path != device)
-            error("attempt to record two different devices to the same ioctl recording");
+            throw new IOError.INVALID_DATA("attempt to record two different devices to the same ioctl recording");
         tree = new IoctlTree.Tree(log);
     }
 
