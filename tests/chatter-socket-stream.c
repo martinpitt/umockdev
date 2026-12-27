@@ -72,7 +72,9 @@ main(int argc, char **argv)
     len = send(fd, "send()", 6, 0);
     assert(len == 6);
 
-    len = recv(fd, buf, sizeof(buf) - 1, 0);
+    /* hide the size from the compiler, so that _FORTIFY_SOURCE has to check it at runtime */
+    volatile size_t recv_size = sizeof(buf) - 1;
+    len = recv(fd, buf, recv_size, 0);
     assert(len > 0);
     buf[len] = 0;
     printf("Got recv: %s\n", buf);

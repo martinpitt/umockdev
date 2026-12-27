@@ -1125,9 +1125,14 @@ t_testbed_libc(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     g_assert_cmpint(errno, ==, ENOENT);
 #endif
 
-    /* readlinkat */
+    /* readlink, readlinkat */
 
-    ssize_t linklen = readlinkat(AT_FDCWD, "/sys/bus/pci/devices/dev1", pathbuf, sizeof(pathbuf));
+    ssize_t linklen = readlink("/sys/bus/pci/devices/dev1", pathbuf, sizeof(pathbuf));
+    g_assert_cmpint(linklen, >, 0);
+    g_assert_cmpmem(pathbuf, linklen, "../../../devices/dev1", strlen("../../../devices/dev1"));
+
+    memset(pathbuf, 0, sizeof(pathbuf));
+    linklen = readlinkat(AT_FDCWD, "/sys/bus/pci/devices/dev1", pathbuf, sizeof(pathbuf));
     g_assert_cmpint(linklen, >, 0);
     g_assert_cmpmem(pathbuf, linklen, "../../../devices/dev1", strlen("../../../devices/dev1"));
 

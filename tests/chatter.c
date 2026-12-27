@@ -61,11 +61,16 @@ main(int argc, char **argv)
     writestr(fd, "I ♥ ");
     writestr(fd, buf);
     writestr(fd, "a\t tab and a\n   line break in one write\n");
-    len = read(fd, buf, sizeof(buf) - 1);
-    assert(len >= 0);
-    buf[len] = 0;
+
+    /* test fgets(), too; hide the size from the compiler, so that _FORTIFY_SOURCE has to check it at runtime */
+    volatile int fgets_size = sizeof(buf);
+    FILE *f = fdopen(fd, "r");
+    if (f == NULL)
+        err(EXIT_FAILURE, "fdopen");
+    if (fgets(buf, fgets_size, f) == NULL)
+        err(EXIT_FAILURE, "fgets");
     printf("Got input: %s", buf);
     writestr(fd, "bye!\n");
-    close(fd);
+    fclose(f);
     return 0;
 }

@@ -6,6 +6,6 @@
    ...
    fun:send
    fun:remote_emulate
-   fun:read
+   fun:do_read
    ...
 }
