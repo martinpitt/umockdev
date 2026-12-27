@@ -1568,6 +1568,15 @@ assert_sdx_statat(int dirfd, const char *path, int flags)
     g_assert_cmpint(fstatat(dirfd, path, &st, flags), ==, 0);
     g_assert(S_ISBLK(st.st_mode));
     g_assert_cmpuint(st.st_rdev, ==, makedev(8, 16));
+
+#ifdef __GLIBC__
+    struct statx stx;
+
+    g_assert_cmpint(statx(dirfd, path, flags, STATX_BASIC_STATS, &stx), ==, 0);
+    g_assert(S_ISBLK(stx.stx_mode));
+    g_assert_cmpuint(stx.stx_rdev_major, ==, 8);
+    g_assert_cmpuint(stx.stx_rdev_minor, ==, 16);
+#endif
 }
 
 static void
@@ -1586,6 +1595,45 @@ t_testbed_statat_dirfd(UMockdevTestbedFixture * fixture, UNUSED_DATA)
     assert_sdx_statat(dirfd_root, "/dev/sdx", 0);
     assert_sdx_statat(dirfd_root, "dev/sdx", 0);
 
+    /* dirfd in the testbed */
+    int dirfd_dev = open("/dev", O_RDONLY | O_DIRECTORY);
+    g_assert_cmpint(dirfd_dev, >=, 0);
+    assert_sdx_statat(dirfd_dev, "sdx", 0);
+    assert_sdx_statat(dirfd_dev, "sdx", AT_SYMLINK_NOFOLLOW);
+
+    /* the device itself */
+    int fd = open("/dev/sdx", O_RDONLY);
+    g_assert_cmpint(fd, >=, 0);
+    assert_sdx_statat(fd, "", AT_EMPTY_PATH);
+
+    /* relative to current directory */
+    g_autofree char *orig_cwd = g_get_current_dir();
+    g_assert_cmpint(fchdir(dirfd_dev), ==, 0);
+    assert_sdx_statat(AT_FDCWD, "sdx", 0);
+    struct stat st;
+    g_assert_cmpint(stat("sdx", &st), ==, 0);
+    g_assert(S_ISBLK(st.st_mode));
+    g_assert_cmpuint(st.st_rdev, ==, makedev(8, 16));
+    g_assert_cmpint(chdir(orig_cwd), ==, 0);
+
+    /* directories stay directories */
+    g_assert_cmpint(fstatat(dirfd_dev, "", &st, AT_EMPTY_PATH), ==, 0);
+    g_assert(S_ISDIR(st.st_mode));
+
+    /* dev/ in other dir should not be trapped */
+    int dirfd_bin = open("/bin", O_RDONLY | O_DIRECTORY);
+    g_assert_cmpint(dirfd_bin, >=, 0);
+    g_assert_cmpint(fstatat(dirfd_bin, "dev/sdx", &st, 0), ==, -1);
+    g_assert_cmpint(errno, ==, ENOENT);
+#ifdef __GLIBC__
+    struct statx stx;
+    g_assert_cmpint(statx(dirfd_bin, "dev/sdx", 0, STATX_BASIC_STATS, &stx), ==, -1);
+    g_assert_cmpint(errno, ==, ENOENT);
+#endif
+
+    close(dirfd_bin);
+    close(fd);
+    close(dirfd_dev);
     close(dirfd_root);
 }
 
