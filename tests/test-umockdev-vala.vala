@@ -1328,6 +1328,67 @@ E: SUBSYSTEM=test
   }
 }
 
+/* Check that opening path reaches a handler with ioctl_custom_handle_ioctl_cb() */
+void
+assert_ioctl_custom_handled (string path)
+{
+  int fd = Posix.open (path, Posix.O_RDONLY | Posix.O_NOCTTY, 0);
+  assert_cmpint (fd, CompareOperator.GE, 0);
+  assert_cmpint (Posix.ioctl (fd, 1, 42), CompareOperator.EQ, 42);
+  Posix.close (fd);
+}
+
+/* a program can open a device through a symlink */
+void
+t_ioctl_symlink()
+{
+  var tb = new UMockdev.Testbed ();
+
+  // usb is emulated by a file, tty by a PTY
+  tb_add_from_string (tb, """P: /devices/usbx
+N: bus/usb/001/001
+S: usblink
+E: SUBSYSTEM=usb
+E: DEVNAME=/dev/bus/usb/001/001
+
+P: /devices/ttyx
+N: ttyx
+S: serial/by-id/foo
+E: SUBSYSTEM=tty
+E: DEVNAME=/dev/ttyx
+A: dev=188:1
+""");
+
+  var handler = new UMockdev.IoctlBase();
+  handler.connect("signal::handle-ioctl", ioctl_custom_handle_ioctl_cb, null);
+  try {
+      tb.attach_ioctl("/dev/bus/usb/001/001", handler);
+      tb.attach_ioctl("/dev/ttyx", handler);
+  } catch (Error e) {
+      error ("Failed to attach ioctl: %s", e.message);
+  }
+
+  assert_ioctl_custom_handled ("/dev/bus/usb/001/001");
+  assert_ioctl_custom_handled ("/dev/usblink");
+  assert_ioctl_custom_handled ("/dev/bus/../usblink");
+  assert_ioctl_custom_handled ("/dev/ttyx");
+  assert_ioctl_custom_handled ("/dev/serial/by-id/foo");
+
+  // link to a real device
+  try {
+      tb.attach_ioctl("/dev/zero", handler);
+  } catch (Error e) {
+      error ("Failed to attach ioctl: %s", e.message);
+  }
+  string link = "/dev/shm/umockdev-test-zero.%i".printf (Posix.getpid ());
+  if (FileUtils.symlink ("../zero", link) == 0) {
+      assert_ioctl_custom_handled (link);
+      checked_remove (link);
+  } else {
+      stdout.printf ("[SKIP link to real device: cannot create %s] ", link);
+  }
+}
+
 /* a handler attached to a host device gets its ioctls; that's what umockdev-record --ioctl does */
 void
 t_ioctl_custom_host_device()
@@ -1412,6 +1473,7 @@ main (string[] args)
 
   /* test IoctlBase attachment and signals */
   Test.add_func ("/umockdev-testbed-vala/ioctl_custom", t_ioctl_custom);
+  Test.add_func ("/umockdev-testbed-vala/ioctl_symlink", t_ioctl_symlink);
   Test.add_func ("/umockdev-testbed-vala/ioctl_custom_host_device", t_ioctl_custom_host_device);
   Test.add_func ("/umockdev-testbed-vala/ioctl_fork", t_ioctl_fork);
 
