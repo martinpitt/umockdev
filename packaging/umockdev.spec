@@ -14,6 +14,7 @@ BuildRequires:    gobject-introspection-devel
 BuildRequires:    glib2-devel
 BuildRequires:    libgudev1-devel systemd-devel
 BuildRequires:    libpcap-devel
+BuildRequires:    libselinux-devel
 BuildRequires:    vala
 BuildRequires:    chrpath
 BuildRequires:    systemd-udev

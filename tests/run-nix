@@ -29,6 +29,7 @@ in pkgs.umockdev.overrideAttrs (attrs: {
   ];
   buildInputs = attrs.buildInputs ++ [
     # Add new runtime (executable on host) dependencies here.
+    pkgs.libselinux
   ];
   nativeCheckInputs = attrs.nativeCheckInputs or [ ] ++ [
     # Add udevadm for tests, since unlike Nixpkgs, we do not patch umockdev-record.
