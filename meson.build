@@ -73,11 +73,11 @@ meson.add_dist_script(srcdir / 'getversion.sh')
 
 optional_defines = []
 
-selinux = cc.find_library('libselinux', required: false)
+selinux = cc.find_library('selinux',
+  has_headers: 'selinux/selinux.h',
+  required: get_option('selinux'))
 if selinux.found()
-  if cc.check_header('selinux/selinux.h')
-    optional_defines += ['--define=HAVE_SELINUX']
-  endif
+  optional_defines += ['--define=HAVE_SELINUX']
 endif
 
 glib = dependency('glib-2.0', version: '>= 2.32.0')
